@@ -6,6 +6,16 @@ suspicious = 25   # 0..24  -> CLEAN, 25..59 -> SUSPICIOUS
 malicious = 60    # 60..100 -> MALICIOUS
 max_score = 100
 
+[authentication]
+# Allowlist of receiving mail server `authserv-id` hostnames (e.g. ["mx1.corp.example.com"]).
+# - When empty ([]), any Authentication-Results header in the .eml could have been pre-injected
+#   by the sender if no border MTA added one; all auth results are marked "unverified" and an
+#   unverified "pass" is never trusted to lower risk or suppress spoofing rules.
+# - IMPORTANT (RFC 8601 §5): This allowlist only prevents forgery if your receiving border MTA
+#   strips inbound Authentication-Results headers claiming its own authserv-id (or always
+#   prepends its own authoritative header above external headers).
+trusted_authserv_ids = []
+
 [virustotal]
 malicious_high_min_engines = 3
 malicious_low_min_engines = 1

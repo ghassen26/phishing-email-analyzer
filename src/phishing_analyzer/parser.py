@@ -4,32 +4,40 @@ Security & Trust Notes
 ----------------------
 1. **Authentication-Results Trust Model (RFC 8601)**:
    Mail transfer agents (MTAs) prepend `Received` and `Authentication-Results` headers at the
-   top of a message as it traverses hops. An external attacker can inject a fake
-   `Authentication-Results: ... spf=pass; dkim=pass; dmarc=pass` header *before* transmitting
-   the message; if the receiving border MTA does not strip upstream headers, the forged header
-   remains lower down in the header block beneath the border MTA's real header.
+   top of a message as it traverses hops. However:
+   - An external attacker can inject a fake `Authentication-Results: ... spf=pass; dkim=pass;
+     dmarc=pass` header *before* transmitting the message.
+   - If the receiving border server adds **no** `Authentication-Results` header of its own (and
+     does not strip inbound ones), the attacker's forged header becomes the topmost (`index 0`)
+     header!
 
-   Accordingly, this parser **never blindly merges or trusts all `Authentication-Results`
-   headers**:
-   - By default, **only the topmost (`index 0`) `Authentication-Results` header** (added last,
-     closest to the recipient mailbox) is treated as authoritative.
-   - If `trusted_authserv_ids` is supplied, only the topmost `Authentication-Results` header
-     whose `authserv-id` matches that allowlist is trusted; if none match, all mechanisms
-     remain `'unknown'`.
-   - Lower `Authentication-Results` headers (and `Received-SPF` headers) are still inspected
-     solely to detect **conflicts** (e.g., a lower header claiming `pass` while the topmost
-     header reports `fail` or `unknown`), flagging possible header-forgery attempts.
+   Accordingly, this parser enforces strict verification semantics:
+   - **No `trusted_authserv_ids` configured (default `None` / empty)**:
+     Topmost header values are parsed for visibility (so `fail`/`softfail` still add risk),
+     **but** `trust_status` is marked `'unverified'` (`is_verified = False`) and
+     `trusted_authserv_id` remains `None`. Downstream scoring and reporting must **never**
+     allow an unverified `'pass'` to lower the risk score or suppress spoofing checks.
+   - **`trusted_authserv_ids` allowlist configured**:
+     Only the topmost `Authentication-Results` header whose `authserv-id` matches the allowlist
+     is marked `'verified'` (`is_verified = True`). If no header matches, SPF/DKIM/DMARC are
+     set to `'unknown'` (`trust_status = 'unverified'`) and a conflict is recorded.
+     **Operational requirement**: Allowlist verification only protects against forgery if the
+     receiving border MTA strips incoming `Authentication-Results` headers claiming its own
+     `authserv-id` or always prepends its own header above external headers (RFC 8601 §5).
+   - Lower `Authentication-Results` headers and `Received-SPF` headers are always compared
+     against the selected header to flag conflicts / forgery attempts.
 
 2. **Missing Authentication != Pass**:
-   Any mechanism (`spf`, `dkim`, `dmarc`) absent from the trusted `Authentication-Results`
+   Any mechanism (`spf`, `dkim`, `dmarc`) absent from the selected `Authentication-Results`
    header—or carrying an empty/unrecognized token—is reported strictly as `'unknown'`, never
    `'pass'`.
 
-3. **Hostile Input Safety**:
+3. **Hostile Input & Truncation Safety**:
    Uses `email.policy.compat32` with custom RFC 2047 decoding, `codecs` lookup guards,
-   UTF-8 surrogate sanitization, and bounded iterative MIME traversal so malformed headers,
-   duplicate/missing `From` lines, bogus charsets, and deeply nested multipart payloads never
-   crash the analyzer and never touch disk.
+   UTF-8 surrogate sanitization, and bounded iterative MIME traversal. If the MIME walker hits
+   `max_mime_parts` or `max_mime_depth`, it records an explicit anomaly on `ParsedHeaders` AND
+   sets `ParsedEmail.is_truncated = True` so truncated emails are never treated as fully
+   analyzed.
 """
 
 from __future__ import annotations
@@ -50,6 +58,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from phishing_analyzer.models import (
     AuthResults,
+    AuthTrustStatus,
     EmailAddress,
     ParsedEmail,
     ParsedHeaders,
@@ -108,6 +117,8 @@ def parse_eml_file(
     eml_path: Path | str,
     *,
     trusted_authserv_ids: Collection[str] | None = None,
+    max_mime_parts: int = MAX_MIME_PARTS,
+    max_mime_depth: int = MAX_MIME_DEPTH,
 ) -> ParsedEmail:
     """Read raw bytes from an .eml file path and parse headers, bodies, and attachments."""
     path = Path(eml_path)
@@ -115,13 +126,20 @@ def parse_eml_file(
         raw_bytes = path.read_bytes()
     except OSError as exc:
         raise ParseError(f"Unable to read .eml file '{path}': {exc}") from exc
-    return parse_eml_bytes(raw_bytes, trusted_authserv_ids=trusted_authserv_ids)
+    return parse_eml_bytes(
+        raw_bytes,
+        trusted_authserv_ids=trusted_authserv_ids,
+        max_mime_parts=max_mime_parts,
+        max_mime_depth=max_mime_depth,
+    )
 
 
 def parse_eml_bytes(
     raw_bytes: bytes,
     *,
     trusted_authserv_ids: Collection[str] | None = None,
+    max_mime_parts: int = MAX_MIME_PARTS,
+    max_mime_depth: int = MAX_MIME_DEPTH,
 ) -> ParsedEmail:
     """Parse raw RFC 5322 .eml bytes into structured headers, body text, and attachments."""
     msg = email.message_from_bytes(raw_bytes, policy=email.policy.compat32)
@@ -136,9 +154,13 @@ def parse_eml_bytes(
         anomalies=anomalies,
         trusted_authserv_ids=trusted_authserv_ids,
     )
-    plain_body, html_body, attachments = _walk_mime_parts(msg, anomalies=anomalies)
+    plain_body, html_body, attachments, truncation_reasons = _walk_mime_parts(
+        msg,
+        anomalies=anomalies,
+        max_mime_parts=max_mime_parts,
+        max_mime_depth=max_mime_depth,
+    )
 
-    # Re-pack headers if MIME body walking recorded additional charset/nesting anomalies
     if len(anomalies) != len(headers.anomalies):
         headers = ParsedHeaders(
             from_addr=headers.from_addr,
@@ -159,6 +181,8 @@ def parse_eml_bytes(
         plain_body=plain_body,
         html_body=html_body,
         attachments=attachments,
+        is_truncated=bool(truncation_reasons),
+        truncation_reasons=truncation_reasons,
     )
 
 
@@ -188,7 +212,9 @@ def _parse_headers(
         if parsed_from_candidates:
             from_addr = parsed_from_candidates[0]
         else:
-            anomalies.append(f"Malformed From header could not yield a valid mailbox: {raw_from_list[0]!r}")
+            anomalies.append(
+                f"Malformed From header could not yield a valid mailbox: {raw_from_list[0]!r}"
+            )
 
     reply_to = _parse_first_optional_address(msg, "Reply-To", anomalies=anomalies)
     return_path = _parse_return_path(msg, anomalies=anomalies)
@@ -251,17 +277,27 @@ def parse_authentication_results(
     raw_received_spf: list[str] | tuple[str, ...] = (),
     trusted_authserv_ids: Collection[str] | None = None,
 ) -> AuthResults:
-    """Evaluate Authentication-Results headers without blindly trusting upstream headers.
+    """Evaluate Authentication-Results headers with explicit verification state.
 
-    Selection & conflict rules:
-    - Headers are ordered top-to-bottom as they appear in the message (index 0 = topmost,
-      most recently prepended by the final receiving MTA).
-    - Without `trusted_authserv_ids`, ONLY index 0 is trusted. Lower headers are treated as
-      untrusted upstream assertions and checked for discrepancies.
-    - With `trusted_authserv_ids`, ONLY the topmost header whose `authserv-id` is in the
-      allowlist (case-insensitive) is trusted. If none match, SPF/DKIM/DMARC remain 'unknown'.
-    - Any mechanism missing from the trusted header is reported as 'unknown' (never 'pass').
+    Selection & verification rules:
+    - Headers are ordered top-to-bottom as they appear in the message (index 0 = topmost).
+    - If `trusted_authserv_ids` is None or empty, NO header can be cryptographically/MTA
+      verified because a receiving server that adds no Authentication-Results header leaves any
+      sender-forged header at index 0. We parse index 0 for visibility (`fail`/`softfail` still
+      surface), set `trust_status = AuthTrustStatus.UNVERIFIED`, and keep
+      `trusted_authserv_id = None`.
+    - If `trusted_authserv_ids` is non-empty, ONLY the topmost header whose `authserv-id`
+      matches the allowlist (case-insensitive) is marked `AuthTrustStatus.VERIFIED`.
+      (Requires the border MTA to strip or override inbound headers claiming its own ID.)
+      If none match, SPF/DKIM/DMARC remain `'unknown'` and `trust_status = UNVERIFIED`.
+    - Any mechanism missing from the selected header is reported as `'unknown'` (never `'pass'`).
     """
+    allowed = (
+        {a.strip().lower() for a in trusted_authserv_ids if a and a.strip()}
+        if trusted_authserv_ids is not None
+        else set()
+    )
+
     normalized_raw = tuple(" ".join(h.split()) for h in raw_auth_headers if h and h.strip())
     if not normalized_raw:
         conflicts: list[str] = []
@@ -276,6 +312,8 @@ def parse_authentication_results(
             spf="unknown",
             dkim="unknown",
             dmarc="unknown",
+            trust_status=AuthTrustStatus.UNVERIFIED,
+            authserv_id=None,
             trusted_authserv_id=None,
             trusted_header_index=None,
             raw_headers=(),
@@ -286,14 +324,18 @@ def parse_authentication_results(
     parsed_entries = [_parse_single_auth_header(idx, h) for idx, h in enumerate(normalized_raw)]
     conflicts = []
 
-    trusted_entry: _ParsedAuthHeader | None = None
-    if trusted_authserv_ids is not None:
-        allowed = {a.strip().lower() for a in trusted_authserv_ids if a.strip()}
+    selected_entry: _ParsedAuthHeader | None = None
+    trust_status = AuthTrustStatus.UNVERIFIED
+    trusted_id: str | None = None
+
+    if allowed:
         for entry in parsed_entries:
             if entry.authserv_id and entry.authserv_id.lower() in allowed:
-                trusted_entry = entry
+                selected_entry = entry
+                trust_status = AuthTrustStatus.VERIFIED
+                trusted_id = entry.authserv_id
                 break
-        if trusted_entry is None:
+        if selected_entry is None:
             observed_ids = ", ".join(
                 repr(e.authserv_id or "<missing>") for e in parsed_entries
             )
@@ -305,6 +347,8 @@ def parse_authentication_results(
                 spf="unknown",
                 dkim="unknown",
                 dmarc="unknown",
+                trust_status=AuthTrustStatus.UNVERIFIED,
+                authserv_id=parsed_entries[0].authserv_id,
                 trusted_authserv_id=None,
                 trusted_header_index=None,
                 raw_headers=normalized_raw,
@@ -312,42 +356,55 @@ def parse_authentication_results(
                 conflicts=tuple(conflicts),
             )
     else:
-        trusted_entry = parsed_entries[0]
+        # No trusted_authserv_ids configured: parse topmost header as UNVERIFIED only
+        selected_entry = parsed_entries[0]
+        trust_status = AuthTrustStatus.UNVERIFIED
+        trusted_id = None
 
-    conflicts.extend(trusted_entry.internal_conflicts)
+    conflicts.extend(selected_entry.internal_conflicts)
 
-    # Compare all untrusted Authentication-Results headers against the single trusted header
+    # Compare all other Authentication-Results headers against the selected header
+    selected_label = "trusted" if trust_status == AuthTrustStatus.VERIFIED else "topmost unverified"
     for entry in parsed_entries:
-        if entry.index == trusted_entry.index:
+        if entry.index == selected_entry.index:
             continue
+        if allowed and entry.authserv_id and entry.authserv_id.lower() in allowed:
+            conflicts.append(
+                f"Multiple Authentication-Results headers claim trusted authserv-id "
+                f"{entry.authserv_id!r} (header #{selected_entry.index} and #{entry.index}) — "
+                "ensure border MTA strips inbound headers claiming its ID"
+            )
         for mech in ("spf", "dkim", "dmarc"):
-            trusted_val = trusted_entry.mechanisms[mech]
+            selected_val = selected_entry.mechanisms[mech]
             other_val = entry.mechanisms[mech]
             if other_val == "unknown":
                 continue
-            if other_val != trusted_val:
+            if other_val != selected_val:
                 conflicts.append(
                     f"Conflicting {mech.upper()} across Authentication-Results headers: "
-                    f"trusted header #{trusted_entry.index} ({trusted_entry.authserv_id or 'unknown-mta'}) "
-                    f"reports '{trusted_val}', while untrusted header #{entry.index} "
+                    f"{selected_label} header #{selected_entry.index} "
+                    f"({selected_entry.authserv_id or 'unknown-mta'}) reports '{selected_val}', "
+                    f"while lower header #{entry.index} "
                     f"({entry.authserv_id or 'unknown-mta'}) claims '{other_val}'"
                 )
 
-    # Cross-check Received-SPF headers against trusted SPF outcome
+    # Cross-check Received-SPF headers against selected SPF outcome
     for spf_idx, spf_hdr in enumerate(raw_received_spf):
         claimed_spf = _extract_received_spf_status(spf_hdr)
-        if claimed_spf != "unknown" and claimed_spf != trusted_entry.mechanisms["spf"]:
+        if claimed_spf != "unknown" and claimed_spf != selected_entry.mechanisms["spf"]:
             conflicts.append(
-                f"Received-SPF header #{spf_idx} claims '{claimed_spf}' while trusted "
-                f"Authentication-Results reports SPF '{trusted_entry.mechanisms['spf']}'"
+                f"Received-SPF header #{spf_idx} claims '{claimed_spf}' while {selected_label} "
+                f"Authentication-Results reports SPF '{selected_entry.mechanisms['spf']}'"
             )
 
     return AuthResults(
-        spf=trusted_entry.mechanisms["spf"],
-        dkim=trusted_entry.mechanisms["dkim"],
-        dmarc=trusted_entry.mechanisms["dmarc"],
-        trusted_authserv_id=trusted_entry.authserv_id,
-        trusted_header_index=trusted_entry.index,
+        spf=selected_entry.mechanisms["spf"],
+        dkim=selected_entry.mechanisms["dkim"],
+        dmarc=selected_entry.mechanisms["dmarc"],
+        trust_status=trust_status,
+        authserv_id=selected_entry.authserv_id,
+        trusted_authserv_id=trusted_id,
+        trusted_header_index=selected_entry.index if trust_status == AuthTrustStatus.VERIFIED else None,
         raw_headers=normalized_raw,
         has_conflicting_results=bool(conflicts),
         conflicts=tuple(conflicts),
@@ -382,9 +439,7 @@ def _parse_single_auth_header(index: int, header_text: str) -> _ParsedAuthHeader
 
     if segments:
         first_seg = segments[0]
-        # If first segment starts with spf=/dkim=/dmarc=, the header omitted authserv-id
         if not _AUTH_KV_RE.match(first_seg):
-            # authserv-id may optionally be followed by an authres-version integer (`mx.example.com 1`)
             tokens = first_seg.split()
             if tokens:
                 authserv_id = tokens[0].strip()
@@ -497,7 +552,6 @@ def _parse_received_hop(hop_index: int, raw_header: str) -> ReceivedHop:
     else:
         body_part = normalized
 
-    # Extract IP before stripping comments because MTAs frequently place IPs inside `(...)` / `[...]`
     extracted_ip = _extract_ip_from_received(body_part)
 
     uncommented = _strip_parenthesized_comments(body_part)
@@ -519,7 +573,6 @@ def _parse_received_hop(hop_index: int, raw_header: str) -> ReceivedHop:
 
 def _extract_ip_from_received(received_body: str) -> str | None:
     """Extract the connecting client IPv4 or IPv6 address from a Received header clause."""
-    # Scope search to the `from ... by ...` segment first when `by` is present
     by_split = re.split(r"\bby\s+", received_body, maxsplit=1, flags=re.IGNORECASE)
     search_zones = [by_split[0], received_body] if len(by_split) > 1 else [received_body]
 
@@ -629,7 +682,6 @@ def _decode_single_optional_header(
 def _decode_header_value(raw_value: object, *, anomalies: list[str]) -> str:
     """Safely unfold and decode RFC 2047 encoded words, tolerating bogus charsets & bad encodings."""
     text = _sanitize_utf8(str(raw_value))
-    # Unfold multi-line CRLF/LF header continuations
     text = re.sub(r"\r?\n[ \t]+", " ", text).strip()
     if "=?" not in text:
         return text
@@ -639,11 +691,12 @@ def _decode_header_value(raw_value: object, *, anomalies: list[str]) -> str:
         decoded_parts: list[str] = []
         for part, charset in chunks:
             if isinstance(part, bytes):
-                decoded_parts.append(_decode_bytes_safely(part, charset, anomalies=anomalies, context="header"))
+                decoded_parts.append(
+                    _decode_bytes_safely(part, charset, anomalies=anomalies, context="header")
+                )
             else:
                 decoded_parts.append(_sanitize_utf8(part))
         result = "".join(decoded_parts)
-        # If stdlib decode_header left broken encoded-words unparsed, apply regex fallback
         if "=?" in result:
             result = _fallback_decode_encoded_words(result, anomalies=anomalies)
         return result.strip()
@@ -662,13 +715,14 @@ def _fallback_decode_encoded_words(text: str, *, anomalies: list[str]) -> str:
                 padded = payload + ("=" * ((4 - len(payload) % 4) % 4))
                 raw_bytes = base64.b64decode(padded, validate=False)
             else:
-                raw_bytes = quopri.decodestring(payload.replace("_", " ").encode("ascii", errors="replace"))
+                raw_bytes = quopri.decodestring(
+                    payload.replace("_", " ").encode("ascii", errors="replace")
+                )
         except Exception:
             anomalies.append(f"Corrupt RFC 2047 encoded-word payload for charset {charset!r}")
             return match.group(0)
         return _decode_bytes_safely(raw_bytes, charset, anomalies=anomalies, context="header")
 
-    # Collapse whitespace between adjacent RFC 2047 encoded-words per RFC 2047 §6.2
     collapsed = re.sub(r"(\?=)\s+(=\?)", r"\1\2", text)
     return _ENCODED_WORD_RE.sub(_replace, collapsed)
 
@@ -677,24 +731,43 @@ def _walk_mime_parts(
     root_msg: Message,
     *,
     anomalies: list[str],
-) -> tuple[str, str, tuple[RawAttachment, ...]]:
-    """Iteratively walk nested MIME parts without recursion risk or disk writes."""
+    max_mime_parts: int = MAX_MIME_PARTS,
+    max_mime_depth: int = MAX_MIME_DEPTH,
+) -> tuple[str, str, tuple[RawAttachment, ...], tuple[str, ...]]:
+    """Iteratively walk nested MIME parts without recursion risk or disk writes.
+
+    Records explicit truncation reasons and header anomalies if part/depth safety bounds
+    are reached so truncated messages are never treated as fully analyzed.
+    """
     plain_chunks: list[str] = []
     html_chunks: list[str] = []
     attachments: list[RawAttachment] = []
+    truncation_reasons: list[str] = []
+    depth_limit_reported = False
 
-    # Explicit stack of (part, depth) preserving top-to-bottom MIME part order
     stack: list[tuple[Message, int]] = [(root_msg, 0)]
     visited_parts = 0
 
     while stack:
         part, depth = stack.pop(0)
         visited_parts += 1
-        if visited_parts > MAX_MIME_PARTS:
-            anomalies.append(f"MIME part count exceeded safety limit ({MAX_MIME_PARTS}); truncated")
+        if visited_parts > max_mime_parts:
+            reason = (
+                f"MIME analysis truncated: part count exceeded safety limit ({max_mime_parts}) "
+                "— message content was NOT fully analyzed"
+            )
+            truncation_reasons.append(reason)
+            anomalies.append(reason)
             break
-        if depth > MAX_MIME_DEPTH:
-            anomalies.append(f"MIME nesting depth exceeded safety limit ({MAX_MIME_DEPTH}); skipped")
+        if depth > max_mime_depth:
+            if not depth_limit_reported:
+                reason = (
+                    f"MIME analysis truncated: nesting depth exceeded safety limit "
+                    f"({max_mime_depth}) — nested parts were NOT fully analyzed"
+                )
+                truncation_reasons.append(reason)
+                anomalies.append(reason)
+                depth_limit_reported = True
             continue
 
         content_type = _safe_content_type(part)
@@ -702,10 +775,11 @@ def _walk_mime_parts(
         filename = _safe_extract_filename(part, anomalies=anomalies)
 
         if part.is_multipart():
-            # If an attached message/rfc822 or multipart explicitly carries an attachment filename
             payload = part.get_payload()
             if isinstance(payload, list):
-                children = [(child, depth + 1) for child in payload if isinstance(child, Message)]
+                children = [
+                    (child, depth + 1) for child in payload if isinstance(child, Message)
+                ]
                 stack = children + stack
             continue
 
@@ -737,7 +811,12 @@ def _walk_mime_parts(
         elif content_type == "text/html":
             html_chunks.append(decoded_text)
 
-    return "\n".join(plain_chunks), "\n".join(html_chunks), tuple(attachments)
+    return (
+        "\n".join(plain_chunks),
+        "\n".join(html_chunks),
+        tuple(attachments),
+        tuple(truncation_reasons),
+    )
 
 
 def _extract_part_bytes(part: Message, *, anomalies: list[str]) -> bytes:
@@ -771,7 +850,6 @@ def _decode_bytes_safely(
     encoding = "utf-8"
     if charset:
         cleaned_charset = charset.strip().strip("\"'").lower()
-        # Strip trailing RFC 2231 language tags like `utf-8*en`
         if "*" in cleaned_charset:
             cleaned_charset = cleaned_charset.split("*", 1)[0]
         if cleaned_charset and cleaned_charset not in {"unknown-8bit", "x-unknown"}:
@@ -847,9 +925,7 @@ def _safe_extract_filename(part: Message, *, anomalies: list[str]) -> str | None
         return None
 
     decoded = _decode_header_value(raw_name, anomalies=anomalies)
-    # Prevent path traversal (`../../payload.exe` or `C:\temp\payload.exe`)
     decoded = PureWindowsPath(PurePosixPath(decoded).name).name.strip()
-    # Strip ASCII control characters / null bytes
     decoded = "".join(ch for ch in decoded if ch >= " " and ch != "\x7f")
     return decoded or None
 

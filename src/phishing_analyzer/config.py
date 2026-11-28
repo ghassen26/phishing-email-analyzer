@@ -32,6 +32,7 @@ class EnvSettings:
     vt_cache_path: Path = DEFAULT_CACHE_PATH
     vt_cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS
     vt_min_request_interval_seconds: float = DEFAULT_MIN_REQUEST_INTERVAL_SECONDS
+    trusted_authserv_ids: tuple[str, ...] = ()
 
     def __repr__(self) -> str:
         masked_key = "***REDACTED***" if self.vt_api_key else None
@@ -39,7 +40,8 @@ class EnvSettings:
             f"EnvSettings(vt_api_key={masked_key!r}, "
             f"vt_cache_path={str(self.vt_cache_path)!r}, "
             f"vt_cache_ttl_seconds={self.vt_cache_ttl_seconds}, "
-            f"vt_min_request_interval_seconds={self.vt_min_request_interval_seconds})"
+            f"vt_min_request_interval_seconds={self.vt_min_request_interval_seconds}, "
+            f"trusted_authserv_ids={self.trusted_authserv_ids!r})"
         )
 
     @property
@@ -97,6 +99,7 @@ class ScoringConfig:
     virustotal: VirusTotalRuleConfig
     lists: IndicatorLists
     rules: dict[str, RuleDefinition] = field(default_factory=dict)
+    trusted_authserv_ids: tuple[str, ...] = ()
 
     def get_rule(self, rule_id: str) -> RuleDefinition | None:
         """Return the rule definition if present and enabled, otherwise None."""
@@ -104,6 +107,30 @@ class ScoringConfig:
         if rule is not None and rule.enabled:
             return rule
         return None
+
+
+def resolve_trusted_authserv_ids(
+    env_settings: EnvSettings | None = None,
+    scoring_config: ScoringConfig | None = None,
+) -> tuple[str, ...]:
+    """Merge configured trusted authserv-ids from environment and scoring_rules.toml.
+
+    Note: Allowlist validation only protects against forgery if the receiving border MTA
+    strips or overrides inbound Authentication-Results headers claiming its own ID.
+    """
+    combined: list[str] = []
+    seen: set[str] = set()
+    sources = (
+        env_settings.trusted_authserv_ids if env_settings else (),
+        scoring_config.trusted_authserv_ids if scoring_config else (),
+    )
+    for group in sources:
+        for item in group:
+            cleaned = item.strip().lower()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                combined.append(cleaned)
+    return tuple(combined)
 
 
 def parse_dotenv(dotenv_path: Path) -> dict[str, str]:
@@ -193,11 +220,17 @@ def load_env_settings(
     if min_interval < 0:
         raise ConfigError("VT_MIN_REQUEST_INTERVAL_SECONDS must be >= 0")
 
+    raw_authserv = (_lookup("TRUSTED_AUTHSERV_IDS") or "").strip()
+    trusted_ids = tuple(
+        part.strip().lower() for part in raw_authserv.split(",") if part.strip()
+    )
+
     return EnvSettings(
         vt_api_key=api_key,
         vt_cache_path=cache_path,
         vt_cache_ttl_seconds=ttl_seconds,
         vt_min_request_interval_seconds=min_interval,
+        trusted_authserv_ids=trusted_ids,
     )
 
 
@@ -235,6 +268,11 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
         )
     if max_score != 100:
         raise ConfigError("Invalid [thresholds]: max_score must be 100")
+
+    auth_raw = raw_data.get("authentication", {})
+    if not isinstance(auth_raw, dict):
+        raise ConfigError("[authentication] must be a TOML table")
+    trusted_authserv_ids = _normalize_str_tuple(auth_raw.get("trusted_authserv_ids", ()))
 
     vt_raw = raw_data.get("virustotal", {})
     if not isinstance(vt_raw, dict):
@@ -316,6 +354,7 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
         virustotal=vt_cfg,
         lists=indicator_lists,
         rules=rules,
+        trusted_authserv_ids=trusted_authserv_ids,
     )
 
 

@@ -12,6 +12,7 @@ from phishing_analyzer.config import (
     load_env_settings,
     load_scoring_config,
     parse_dotenv,
+    resolve_trusted_authserv_ids,
 )
 from phishing_analyzer.models import (
     EnrichmentCompleteness,
@@ -108,6 +109,32 @@ class TestScoringConfig:
         assert ".exe" in default_scoring_config.lists.executable_extensions
         assert default_scoring_config.get_rule("spf_fail") is not None
         assert default_scoring_config.get_rule("vt_malicious_high") is not None
+        assert default_scoring_config.trusted_authserv_ids == ()
+
+    def test_configurable_trusted_authserv_ids_loaded_and_merged(self, tmp_path: Path) -> None:
+        custom_toml = tmp_path / "rules.toml"
+        custom_toml.write_text(
+            "[thresholds]\n"
+            "suspicious = 25\n"
+            "malicious = 60\n"
+            "max_score = 100\n\n"
+            "[authentication]\n"
+            'trusted_authserv_ids = ["MX1.Corp.Example.com", "mx2.corp.example.com"]\n\n'
+            "[rules.spf_fail]\n"
+            "points = 20\n"
+            'category = "authentication"\n'
+            'description = "SPF failed"\n',
+            encoding="utf-8",
+        )
+        cfg = load_scoring_config(custom_toml)
+        assert cfg.trusted_authserv_ids == ("mx1.corp.example.com", "mx2.corp.example.com")
+
+        env = load_env_settings(
+            dotenv_path=tmp_path / "none.env",
+            environ={"TRUSTED_AUTHSERV_IDS": "mx-edge.example.com, mx1.corp.example.com"},
+        )
+        merged = resolve_trusted_authserv_ids(env, cfg)
+        assert merged == ("mx-edge.example.com", "mx1.corp.example.com", "mx2.corp.example.com")
 
     def test_disabled_rule_returns_none_from_get_rule(self, tmp_path: Path) -> None:
         custom_toml = tmp_path / "rules.toml"

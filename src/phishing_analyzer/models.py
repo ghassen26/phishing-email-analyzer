@@ -45,6 +45,13 @@ class EnrichmentCompleteness(StrEnum):
     INCOMPLETE = "INCOMPLETE"
 
 
+class AuthTrustStatus(StrEnum):
+    """Whether Authentication-Results were verified against a trusted MTA allowlist."""
+
+    VERIFIED = "verified"
+    UNVERIFIED = "unverified"
+
+
 @dataclass(frozen=True, slots=True)
 class EmailAddress:
     """Normalized representation of an RFC 5322 email header identity."""
@@ -69,25 +76,36 @@ class ReceivedHop:
 
 @dataclass(frozen=True, slots=True)
 class AuthResults:
-    """Normalized email authentication outcomes from the trusted Authentication-Results header.
+    """Normalized email authentication outcomes and header-authenticity state.
 
     Trust model:
-    Receiving MTAs prepend headers top-to-bottom, meaning a sender can pre-populate forged
-    Authentication-Results headers before delivery. Only the topmost Authentication-Results
-    header (index 0, added by the final receiving MTA—or the topmost header matching an
-    explicitly configured trusted authserv-id) is trusted. Any missing mechanism is reported
-    as 'unknown' (never 'pass'), and disagreements with lower headers or Received-SPF are
-    recorded in conflicts.
+    If the receiving border MTA adds no Authentication-Results header (or fails to strip
+    inbound headers), an attacker-injected header becomes the topmost Authentication-Results
+    header in the message. Therefore:
+    - When `trusted_authserv_ids` is NOT configured, results are always marked
+      `trust_status = 'unverified'` (`is_verified = False`) and `trusted_authserv_id = None`.
+      An unverified 'pass' must never lower the risk score or suppress spoofing rules.
+    - When `trusted_authserv_ids` IS configured, only the topmost header matching that
+      allowlist is marked `trust_status = 'verified'`. (Requires the receiving MTA to strip
+      or override inbound headers claiming its own authserv-id.)
+    - Missing mechanisms are always reported as 'unknown', never 'pass'.
     """
 
     spf: str = "unknown"
     dkim: str = "unknown"
     dmarc: str = "unknown"
+    trust_status: AuthTrustStatus = AuthTrustStatus.UNVERIFIED
+    authserv_id: str | None = None
     trusted_authserv_id: str | None = None
     trusted_header_index: int | None = None
     raw_headers: tuple[str, ...] = ()
     has_conflicting_results: bool = False
     conflicts: tuple[str, ...] = ()
+
+    @property
+    def is_verified(self) -> bool:
+        """True only when validated against an explicit trusted_authserv_ids allowlist."""
+        return self.trust_status == AuthTrustStatus.VERIFIED
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +146,8 @@ class ParsedEmail:
     plain_body: str
     html_body: str
     attachments: tuple[RawAttachment, ...] = ()
+    is_truncated: bool = False
+    truncation_reasons: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +159,8 @@ class ExtractedLink:
     scheme: str
     anchor_text: str | None = None
     anchor_domain: str | None = None
+    has_domain_mismatch: bool = False
+    is_punycode: bool = False
     source: str = "plain"
 
 

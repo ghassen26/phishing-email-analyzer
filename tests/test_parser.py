@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from phishing_analyzer.models import AuthTrustStatus
 from phishing_analyzer.parser import (
     ParseError,
     parse_authentication_results,
@@ -54,8 +55,9 @@ class TestStandardHeaderAndReceivedParsing:
         eml_file = tmp_path / "sample.eml"
         eml_file.write_bytes(raw_eml)
 
-        parsed = parse_eml_file(eml_file)
+        parsed = parse_eml_file(eml_file, trusted_authserv_ids={"mx.corp.example.com"})
 
+        assert parsed.is_truncated is False
         assert parsed.headers.from_addr is not None
         assert parsed.headers.from_addr.display_name == "Example Billing"
         assert parsed.headers.from_addr.address == "billing@example.com"
@@ -84,6 +86,8 @@ class TestStandardHeaderAndReceivedParsing:
         assert auth.spf == "pass"
         assert auth.dkim == "pass"
         assert auth.dmarc == "pass"
+        assert auth.trust_status == AuthTrustStatus.VERIFIED
+        assert auth.is_verified is True
         assert auth.trusted_authserv_id == "mx.corp.example.com"
         assert auth.has_conflicting_results is False
 
@@ -100,9 +104,32 @@ class TestStandardHeaderAndReceivedParsing:
 class TestAuthenticationResultsTrustAndForgeryDetection:
     """Tests ensuring sender-forged Authentication-Results headers are never blindly trusted."""
 
-    def test_topmost_header_trusted_over_sender_forged_bottom_header_and_conflict_flagged(
+    def test_single_forged_header_with_spf_pass_is_marked_unverified_when_no_allowlist(
         self,
     ) -> None:
+        # Receiving server added NO Authentication-Results header; forged header is now topmost!
+        raw_eml = (
+            b"Received: from attacker-host.example.org ([198.51.100.99])\r\n"
+            b"\tby mail.victim.example.com with ESMTP id xyz;\r\n"
+            b"\tSat, 28 Nov 2026 07:10:00 +0000\r\n"
+            b"Authentication-Results: forged-gateway.example.org; spf=pass\r\n"
+            b"From: ceo@example.com\r\n"
+            b"Subject: Urgent Transfer\r\n\r\nBody\r\n"
+        )
+        parsed = parse_eml_bytes(raw_eml)  # No trusted_authserv_ids configured
+        auth = parsed.headers.auth_results
+
+        assert auth.trust_status == AuthTrustStatus.UNVERIFIED
+        assert auth.trust_status == "unverified"
+        assert auth.is_verified is False
+        assert auth.trusted_authserv_id is None
+        assert auth.trusted_header_index is None
+        assert auth.authserv_id == "forged-gateway.example.org"
+        assert auth.spf == "pass"  # Observed claim preserved, but marked unverified!
+        assert auth.dkim == "unknown"
+        assert auth.dmarc == "unknown"
+
+    def test_topmost_header_chosen_over_lower_forged_header_and_conflict_flagged(self) -> None:
         # Border MX prepends real failure at index 0; attacker pre-injected fake pass below it
         raw_eml = (
             b"Authentication-Results: mx.victim.example.com;\r\n"
@@ -116,9 +143,13 @@ class TestAuthenticationResultsTrustAndForgeryDetection:
             b"\r\n"
             b"Body\r\n"
         )
-        parsed = parse_eml_bytes(raw_eml)
+        parsed = parse_eml_bytes(
+            raw_eml,
+            trusted_authserv_ids={"mx.victim.example.com"},
+        )
         auth = parsed.headers.auth_results
 
+        assert auth.is_verified is True
         assert auth.trusted_authserv_id == "mx.victim.example.com"
         assert auth.trusted_header_index == 0
         assert auth.spf == "fail"
@@ -129,17 +160,33 @@ class TestAuthenticationResultsTrustAndForgeryDetection:
         assert any("SPF" in c and "forged-gateway.example.org" in c for c in auth.conflicts)
 
     def test_lower_forged_header_cannot_fill_in_missing_mechanisms_as_pass(self) -> None:
-        # Topmost MX only checked SPF (pass); attacker forged lower header claiming dkim/dmarc=pass
-        auth = parse_authentication_results([
-            "mx.victim.example.com; spf=pass smtp.mailfrom=example.com",
-            "attacker.example.org; spf=pass; dkim=pass; dmarc=pass",
-        ])
+        auth = parse_authentication_results(
+            [
+                "mx.victim.example.com; spf=pass smtp.mailfrom=example.com",
+                "attacker.example.org; spf=pass; dkim=pass; dmarc=pass",
+            ],
+            trusted_authserv_ids={"mx.victim.example.com"},
+        )
+        assert auth.is_verified is True
         assert auth.spf == "pass"
         assert auth.dkim == "unknown"
         assert auth.dmarc == "unknown"
         assert auth.has_conflicting_results is True
         assert any("DKIM" in c for c in auth.conflicts)
         assert any("DMARC" in c for c in auth.conflicts)
+
+    def test_duplicate_claimed_trusted_authserv_id_is_flagged_as_conflict(self) -> None:
+        # Border MX added its header, but didn't strip an inbound header spoofing its same ID
+        auth = parse_authentication_results(
+            [
+                "mx.corp.example.com; spf=fail; dkim=fail; dmarc=fail",
+                "mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass",
+            ],
+            trusted_authserv_ids={"mx.corp.example.com"},
+        )
+        assert auth.spf == "fail"
+        assert auth.has_conflicting_results is True
+        assert any("claim trusted authserv-id" in c for c in auth.conflicts)
 
     def test_explicit_trusted_authserv_allowlist_rejects_untrusted_topmost_header(self) -> None:
         raw_eml = (
@@ -152,6 +199,8 @@ class TestAuthenticationResultsTrustAndForgeryDetection:
             trusted_authserv_ids={"mx1.corp.example.com", "mx2.corp.example.com"},
         )
         auth = parsed.headers.auth_results
+        assert auth.is_verified is False
+        assert auth.trust_status == AuthTrustStatus.UNVERIFIED
         assert auth.spf == "unknown"
         assert auth.dkim == "unknown"
         assert auth.dmarc == "unknown"
@@ -185,7 +234,7 @@ class TestAuthenticationResultsTrustAndForgeryDetection:
 class TestMissingAuthAlwaysUnknownNeverPass:
     """Tests ensuring missing or unrecognized SPF/DKIM/DMARC values are reported as 'unknown'."""
 
-    def test_no_authentication_results_header_reports_all_unknown(self) -> None:
+    def test_no_authentication_results_header_reports_all_unknown_and_unverified(self) -> None:
         raw_eml = (
             b"Received-SPF: pass (unverified standalone header)\r\n"
             b"From: sender@example.com\r\n"
@@ -196,6 +245,7 @@ class TestMissingAuthAlwaysUnknownNeverPass:
         assert auth.spf == "unknown"
         assert auth.dkim == "unknown"
         assert auth.dmarc == "unknown"
+        assert auth.is_verified is False
         assert auth.has_conflicting_results is True
 
     def test_partial_authentication_results_reports_missing_mechanisms_as_unknown(self) -> None:
@@ -214,8 +264,8 @@ class TestMissingAuthAlwaysUnknownNeverPass:
         assert auth.has_conflicting_results is True
 
 
-class TestMalformedEmailResilience:
-    """Tests ensuring malformed headers, charsets, and nested MIME structures never crash."""
+class TestMalformedEmailAndTruncationResilience:
+    """Tests ensuring malformed headers, charsets, nested MIME, and truncation limits work safely."""
 
     def test_missing_from_header_does_not_crash_and_logs_anomaly(self) -> None:
         raw_eml = (
@@ -247,7 +297,6 @@ class TestMalformedEmailResilience:
         assert any("Duplicate From headers" in a for a in parsed.headers.anomalies)
 
     def test_rfc2047_encoded_subjects_and_broken_encoded_words(self) -> None:
-        # Folded Base64 + Quoted-Printable encoded subject
         raw_eml = (
             b"From: alerts@example.com\r\n"
             b"Subject: =?UTF-8?B?VXJnZW50OiA=?=\r\n"
@@ -257,7 +306,6 @@ class TestMalformedEmailResilience:
         parsed = parse_eml_bytes(raw_eml)
         assert parsed.headers.subject == "Urgent: Café Account Verification"
 
-        # Malformed RFC 2047 subject with unknown charset + corrupt base64
         malformed_subject_eml = (
             b"From: alerts@example.com\r\n"
             b"Subject: =?nonexistent-charset-999?B?SGVsbG8gV29ybGQ=?= =?utf-8?B?@@@bad?=\r\n"
@@ -277,7 +325,6 @@ class TestMalformedEmailResilience:
             b"Hello before bad bytes \xff\xfe\xfd and after.\r\n"
         )
         parsed = parse_eml_bytes(raw_eml)
-        # Output must be valid UTF-8 (encodable without surrogate errors)
         parsed.headers.subject.encode("utf-8")
         parsed.plain_body.encode("utf-8")
         assert "Hello before bad bytes" in parsed.plain_body
@@ -321,11 +368,49 @@ class TestMalformedEmailResilience:
             b"--b-mixed--\r\n"
         )
         parsed = parse_eml_bytes(raw_eml)
+        assert parsed.is_truncated is False
         assert "Nested plain text body." in parsed.plain_body
         assert "https://portal.example.com" in parsed.html_body
 
-        # Both the inline binary image and the explicit HTML attachment are captured safely;
-        # path traversal `../../` on the attachment filename is stripped.
         filenames = [att.filename for att in parsed.attachments]
         assert "Portal_Login.html" in filenames
         assert len(parsed.attachments) == 2
+
+    def test_mime_part_count_limit_records_truncation_anomaly(self) -> None:
+        raw_eml = (
+            b"From: sender@example.com\r\n"
+            b"Subject: Too Many Parts\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n'
+            b"--b\r\nContent-Type: text/plain\r\n\r\nPart 1\r\n"
+            b"--b\r\nContent-Type: text/plain\r\n\r\nPart 2\r\n"
+            b"--b\r\nContent-Type: text/plain\r\n\r\nPart 3\r\n"
+            b"--b--\r\n"
+        )
+        # Root multipart + 3 children = 4 parts; setting max_mime_parts=2 forces truncation
+        parsed = parse_eml_bytes(raw_eml, max_mime_parts=2)
+        assert parsed.is_truncated is True
+        assert len(parsed.truncation_reasons) == 1
+        assert "part count exceeded safety limit" in parsed.truncation_reasons[0]
+        assert any("NOT fully analyzed" in a for a in parsed.headers.anomalies)
+
+    def test_mime_depth_limit_records_truncation_anomaly(self) -> None:
+        raw_eml = (
+            b"From: sender@example.com\r\n"
+            b"Subject: Deep Nesting\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/mixed; boundary="b1"\r\n\r\n'
+            b"--b1\r\n"
+            b'Content-Type: multipart/mixed; boundary="b2"\r\n\r\n'
+            b"--b2\r\n"
+            b"Content-Type: text/plain\r\n\r\nHidden deep payload\r\n"
+            b"--b2--\r\n"
+            b"--b1--\r\n"
+        )
+        # Depth 0 (root) -> Depth 1 (b2) -> Depth 2 (text/plain); max_mime_depth=1 truncates depth 2
+        parsed = parse_eml_bytes(raw_eml, max_mime_depth=1)
+        assert parsed.is_truncated is True
+        assert len(parsed.truncation_reasons) == 1
+        assert "nesting depth exceeded safety limit" in parsed.truncation_reasons[0]
+        assert any("NOT fully analyzed" in a for a in parsed.headers.anomalies)
+        assert "Hidden deep payload" not in parsed.plain_body
