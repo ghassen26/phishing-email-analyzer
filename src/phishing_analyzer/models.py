@@ -69,12 +69,25 @@ class ReceivedHop:
 
 @dataclass(frozen=True, slots=True)
 class AuthResults:
-    """Normalized email authentication outcomes (pass, fail, softfail, none, etc.)."""
+    """Normalized email authentication outcomes from the trusted Authentication-Results header.
 
-    spf: str = "none"
-    dkim: str = "none"
-    dmarc: str = "none"
+    Trust model:
+    Receiving MTAs prepend headers top-to-bottom, meaning a sender can pre-populate forged
+    Authentication-Results headers before delivery. Only the topmost Authentication-Results
+    header (index 0, added by the final receiving MTA—or the topmost header matching an
+    explicitly configured trusted authserv-id) is trusted. Any missing mechanism is reported
+    as 'unknown' (never 'pass'), and disagreements with lower headers or Received-SPF are
+    recorded in conflicts.
+    """
+
+    spf: str = "unknown"
+    dkim: str = "unknown"
+    dmarc: str = "unknown"
+    trusted_authserv_id: str | None = None
+    trusted_header_index: int | None = None
     raw_headers: tuple[str, ...] = ()
+    has_conflicting_results: bool = False
+    conflicts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +103,12 @@ class ParsedHeaders:
     to_addrs: tuple[EmailAddress, ...] = ()
     received_chain: tuple[ReceivedHop, ...] = ()
     auth_results: AuthResults = field(default_factory=AuthResults)
+    raw_from_headers: tuple[str, ...] = ()
+    anomalies: tuple[str, ...] = ()
+
+    @property
+    def has_duplicate_from(self) -> bool:
+        return len(self.raw_from_headers) > 1
 
 
 @dataclass(frozen=True, slots=True)
