@@ -584,6 +584,7 @@ def _extract_attachment_iocs(attachments: tuple[RawAttachment, ...]) -> tuple[At
                 size_bytes=len(att.payload),
                 sha256=digest,
                 extensions=extensions,
+                original_filename=att.original_filename,
             )
         )
     return tuple(results)

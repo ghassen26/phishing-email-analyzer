@@ -531,6 +531,7 @@ class VirusTotalClient:
         transport: HTTPTransport | None = None,
         monotonic_fn: Callable[[], float] = time.monotonic,
         sleep_fn: Callable[[float], None] = time.sleep,
+        on_rate_limit_wait: Callable[[float], None] | None = None,
     ) -> None:
         if not api_key or not api_key.strip():
             raise ValueError("VirusTotalClient requires a non-empty API key")
@@ -542,6 +543,7 @@ class VirusTotalClient:
         self._transport = transport or self._default_urllib_transport()
         self._monotonic_fn = monotonic_fn
         self._sleep_fn = sleep_fn
+        self._on_rate_limit_wait = on_rate_limit_wait
         self._last_request_ts: float | None = None
         self._in_memory_daily_count = 0
         self.rate_limited_halt = False
@@ -708,6 +710,8 @@ class VirusTotalClient:
             elapsed = now - self._last_request_ts
             remaining = self._min_interval - elapsed
             if remaining > 0:
+                if self._on_rate_limit_wait is not None:
+                    self._on_rate_limit_wait(remaining)
                 self._sleep_fn(remaining)
                 now = self._monotonic_fn()
         self._last_request_ts = now
@@ -734,6 +738,7 @@ def enrich_iocs(
     use_cache: bool = True,
     max_lookups: int | None = None,
     client: VirusTotalClient | None = None,
+    progress_callback: Callable[[str], None] | None = None,
 ) -> EnrichmentSummary:
     """Enrich an IOCBundle passively while enforcing privacy, priority order, and lookup caps."""
     if offline or (client is None and not env_settings.has_api_key):
@@ -765,11 +770,25 @@ def enrich_iocs(
             else None
         )
         assert env_settings.vt_api_key is not None
+        wait_cb = (
+            (
+                lambda secs: progress_callback(
+                    f"[VirusTotal rate-limit] Waiting {secs:.1f}s before next lookup..."
+                )
+            )
+            if progress_callback is not None
+            else None
+        )
         active_client = VirusTotalClient(
             api_key=env_settings.vt_api_key,
             cache=cache,
             min_request_interval_seconds=env_settings.vt_min_request_interval_seconds,
             daily_limit=env_settings.vt_daily_limit,
+            on_rate_limit_wait=wait_cb,
+        )
+    elif progress_callback is not None and active_client._on_rate_limit_wait is None:
+        active_client._on_rate_limit_wait = lambda secs: progress_callback(
+            f"[VirusTotal rate-limit] Waiting {secs:.1f}s before next lookup..."
         )
 
     immediate_records: list[tuple[int, EnrichmentRecord]] = []

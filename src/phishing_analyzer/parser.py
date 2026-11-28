@@ -772,7 +772,7 @@ def _walk_mime_parts(
 
         content_type = _safe_content_type(part)
         disposition = _safe_content_disposition(part)
-        filename = _safe_extract_filename(part, anomalies=anomalies)
+        filename, original_filename = _safe_extract_filename(part, anomalies=anomalies)
 
         if part.is_multipart():
             payload = part.get_payload()
@@ -785,7 +785,7 @@ def _walk_mime_parts(
 
         raw_payload = _extract_part_bytes(part, anomalies=anomalies)
 
-        is_explicit_attachment = disposition == "attachment" or bool(filename)
+        is_explicit_attachment = disposition == "attachment" or bool(filename) or bool(original_filename)
         is_binary_leaf = not content_type.startswith("text/") and bool(raw_payload)
 
         if is_explicit_attachment or is_binary_leaf:
@@ -795,6 +795,7 @@ def _walk_mime_parts(
                     filename=safe_name,
                     content_type=content_type,
                     payload=raw_payload,
+                    original_filename=original_filename,
                 )
             )
             continue
@@ -889,8 +890,14 @@ def _safe_content_disposition(part: Message) -> str | None:
         return None
 
 
-def _safe_extract_filename(part: Message, *, anomalies: list[str]) -> str | None:
-    """Extract and sanitize attachment filename, guarding against bogus RFC 2231/2047 charsets."""
+def _safe_extract_filename(
+    part: Message, *, anomalies: list[str]
+) -> tuple[str | None, str | None]:
+    """Extract and sanitize attachment filename, recording an anomaly if path stripping occurs.
+
+    Returns `(sanitized_basename, original_filename_if_modified)`. Neither value is ever used
+    as a filesystem path.
+    """
     raw_name: str | None = None
     try:
         raw_name = part.get_filename()
@@ -922,12 +929,22 @@ def _safe_extract_filename(part: Message, *, anomalies: list[str]) -> str | None
                 break
 
     if not raw_name:
-        return None
+        return None, None
 
     decoded = _decode_header_value(raw_name, anomalies=anomalies)
-    decoded = PureWindowsPath(PurePosixPath(decoded).name).name.strip()
-    decoded = "".join(ch for ch in decoded if ch >= " " and ch != "\x7f")
-    return decoded or None
+    cleaned_raw = "".join(ch for ch in decoded if ch >= " " and ch != "\x7f").strip()
+    if not cleaned_raw:
+        return None, None
+
+    sanitized = PureWindowsPath(PurePosixPath(cleaned_raw).name).name.strip()
+    if sanitized != cleaned_raw:
+        anomalies.append(
+            f"Attachment filename contained path separators and was stripped from "
+            f"{cleaned_raw!r} to {sanitized or '<unnamed>'!r}"
+        )
+        return (sanitized or None), cleaned_raw
+
+    return (sanitized or None), None
 
 
 def _default_attachment_name(content_type: str, index: int) -> str:

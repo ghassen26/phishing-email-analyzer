@@ -138,6 +138,7 @@ class RawAttachment:
     filename: str
     content_type: str
     payload: bytes
+    original_filename: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +187,7 @@ class AttachmentIOC:
     size_bytes: int
     sha256: str
     extensions: tuple[str, ...] = ()
+    original_filename: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
