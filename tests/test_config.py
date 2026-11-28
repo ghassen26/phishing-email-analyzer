@@ -196,6 +196,8 @@ class TestEnrichmentModelsNonCleanGuarantees:
             LookupStatus.LOOKUP_FAILED,
             LookupStatus.SKIPPED_OFFLINE,
             LookupStatus.SKIPPED_NON_ROUTABLE,
+            LookupStatus.SKIPPED_PRIVACY,
+            LookupStatus.SKIPPED_BUDGET,
         ],
     )
     def test_non_enriched_statuses_are_never_verified(self, status: LookupStatus) -> None:

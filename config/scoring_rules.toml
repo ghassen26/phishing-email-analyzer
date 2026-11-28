@@ -20,6 +20,7 @@ trusted_authserv_ids = []
 malicious_high_min_engines = 3
 malicious_low_min_engines = 1
 suspicious_min_engines = 2
+max_lookups_per_email = 15
 
 [lists]
 executable_extensions = [

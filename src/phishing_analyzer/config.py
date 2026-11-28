@@ -18,6 +18,8 @@ PLACEHOLDER_API_KEYS = frozenset({
 DEFAULT_CACHE_PATH = Path(".cache/vt_cache.sqlite3")
 DEFAULT_CACHE_TTL_SECONDS = 86_400
 DEFAULT_MIN_REQUEST_INTERVAL_SECONDS = 15.0
+DEFAULT_DAILY_LIMIT = 500
+DEFAULT_MAX_LOOKUPS_PER_EMAIL = 15
 
 
 class ConfigError(ValueError):
@@ -32,6 +34,8 @@ class EnvSettings:
     vt_cache_path: Path = DEFAULT_CACHE_PATH
     vt_cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS
     vt_min_request_interval_seconds: float = DEFAULT_MIN_REQUEST_INTERVAL_SECONDS
+    vt_daily_limit: int = DEFAULT_DAILY_LIMIT
+    vt_max_lookups_per_email: int = DEFAULT_MAX_LOOKUPS_PER_EMAIL
     trusted_authserv_ids: tuple[str, ...] = ()
 
     def __repr__(self) -> str:
@@ -41,6 +45,8 @@ class EnvSettings:
             f"vt_cache_path={str(self.vt_cache_path)!r}, "
             f"vt_cache_ttl_seconds={self.vt_cache_ttl_seconds}, "
             f"vt_min_request_interval_seconds={self.vt_min_request_interval_seconds}, "
+            f"vt_daily_limit={self.vt_daily_limit}, "
+            f"vt_max_lookups_per_email={self.vt_max_lookups_per_email}, "
             f"trusted_authserv_ids={self.trusted_authserv_ids!r})"
         )
 
@@ -60,11 +66,12 @@ class ThresholdConfig:
 
 @dataclass(frozen=True, slots=True)
 class VirusTotalRuleConfig:
-    """Engine count cutoffs for VirusTotal threat-intel scoring rules."""
+    """Engine count cutoffs and per-email lookup limits for VirusTotal threat-intel."""
 
     malicious_high_min_engines: int = 3
     malicious_low_min_engines: int = 1
     suspicious_min_engines: int = 2
+    max_lookups_per_email: int = DEFAULT_MAX_LOOKUPS_PER_EMAIL
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +227,26 @@ def load_env_settings(
     if min_interval < 0:
         raise ConfigError("VT_MIN_REQUEST_INTERVAL_SECONDS must be >= 0")
 
+    raw_daily = (_lookup("VT_DAILY_LIMIT") or "").strip()
+    try:
+        daily_limit = int(raw_daily) if raw_daily else DEFAULT_DAILY_LIMIT
+    except ValueError as exc:
+        raise ConfigError(f"VT_DAILY_LIMIT must be an integer, got {raw_daily!r}") from exc
+    if daily_limit < 1:
+        raise ConfigError("VT_DAILY_LIMIT must be >= 1")
+
+    raw_max_lookups = (_lookup("VT_MAX_LOOKUPS_PER_EMAIL") or "").strip()
+    try:
+        max_lookups = (
+            int(raw_max_lookups) if raw_max_lookups else DEFAULT_MAX_LOOKUPS_PER_EMAIL
+        )
+    except ValueError as exc:
+        raise ConfigError(
+            f"VT_MAX_LOOKUPS_PER_EMAIL must be an integer, got {raw_max_lookups!r}"
+        ) from exc
+    if max_lookups < 1:
+        raise ConfigError("VT_MAX_LOOKUPS_PER_EMAIL must be >= 1")
+
     raw_authserv = (_lookup("TRUSTED_AUTHSERV_IDS") or "").strip()
     trusted_ids = tuple(
         part.strip().lower() for part in raw_authserv.split(",") if part.strip()
@@ -230,6 +257,8 @@ def load_env_settings(
         vt_cache_path=cache_path,
         vt_cache_ttl_seconds=ttl_seconds,
         vt_min_request_interval_seconds=min_interval,
+        vt_daily_limit=daily_limit,
+        vt_max_lookups_per_email=max_lookups,
         trusted_authserv_ids=trusted_ids,
     )
 
@@ -286,6 +315,12 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
         ),
         suspicious_min_engines=_require_positive_int(
             vt_raw, "suspicious_min_engines", default=2, section="virustotal"
+        ),
+        max_lookups_per_email=_require_positive_int(
+            vt_raw,
+            "max_lookups_per_email",
+            default=DEFAULT_MAX_LOOKUPS_PER_EMAIL,
+            section="virustotal",
         ),
     )
     if vt_cfg.malicious_high_min_engines <= vt_cfg.malicious_low_min_engines:
