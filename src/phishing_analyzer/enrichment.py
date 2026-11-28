@@ -116,7 +116,18 @@ _UUID_RE = re.compile(
 )
 _HEX_TOKEN_RE = re.compile(r"^[0-9a-fA-F]{16,}$")
 _BASE64_CANDIDATE_RE = re.compile(r"^[A-Za-z0-9+/_-]{12,160}={0,2}$")
+_BASE32_CANDIDATE_RE = re.compile(r"^[a-zA-Z2-7]{16,160}={0,6}$")
 _OPAQUE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_~-]{20,}$")
+_SUBDOMAIN_AT_EMAIL_RE = re.compile(r"[a-z0-9._-]+(?:-at-|_at_)[a-z0-9.-]+", re.IGNORECASE)
+
+_TWO_LABEL_PUBLIC_SUFFIXES = frozenset({
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au",
+    "co.nz", "co.jp", "com.br", "co.in", "co.za", "com.mx", "com.sg",
+})
+_EMBEDDED_EMAIL_TLDS = frozenset({
+    "com", "org", "net", "edu", "gov", "mil", "int",
+    "io", "co", "uk", "de", "fr", "jp", "au", "ca", "us", "biz", "info",
+})
 
 
 class VTSecurityError(RuntimeError):
@@ -174,6 +185,13 @@ def contains_sensitive_url_data(url: str) -> tuple[bool, str | None]:
     if parts.username is not None or parts.password is not None:
         return True, "URL contains embedded userinfo before host"
 
+    if parts.hostname:
+        dom_norm = normalize_domain(parts.hostname)
+        if dom_norm is not None:
+            sub_sens, sub_reason, _safe_parent = contains_sensitive_domain_data(dom_norm[0])
+            if sub_sens:
+                return True, sub_reason or "URL hostname contains sensitive subdomain data"
+
     decoded_path = unquote(parts.path or "")
     decoded_query = unquote(parts.query or "")
     decoded_fragment = unquote(parts.fragment or "")
@@ -214,10 +232,89 @@ def contains_sensitive_url_data(url: str) -> tuple[bool, str | None]:
     return False, None
 
 
+def contains_sensitive_domain_data(
+    domain: str,
+) -> tuple[bool, str | None, str | None]:
+    """Check whether a domain's subdomain labels embed victim emails, UUIDs, or tokens.
+
+    Returns `(is_sensitive, reason, safe_parent_domain)`. When `is_sensitive` is True, the
+    full subdomain must NOT be sent to VirusTotal; `safe_parent_domain` holds the stripped
+    non-sensitive parent domain (e.g., `phish.example.org`) safe to query instead.
+    """
+    norm = normalize_domain(domain)
+    if norm is None:
+        return False, None, None
+    canonical = norm[0]
+    labels = canonical.split(".")
+    base_label_count = _registrable_label_count(labels)
+    if len(labels) <= base_label_count:
+        return False, None, None
+
+    sub_labels = labels[:-base_label_count]
+    reason, strip_count = _inspect_subdomain_labels(sub_labels)
+    if reason is None:
+        return False, None, None
+
+    # Advance past the sensitive label span (e.g. past the embedded `.com` TLD) and verify clean
+    start_idx = max(1, strip_count)
+    for idx in range(start_idx, len(labels) - base_label_count + 1):
+        candidate_labels = labels[idx:]
+        rem_sub = candidate_labels[:-base_label_count]
+        rem_reason, _ = _inspect_subdomain_labels(rem_sub)
+        if not rem_sub or rem_reason is None:
+            return True, reason, ".".join(candidate_labels)
+
+    return True, reason, ".".join(labels[-base_label_count:])
+
+
+def _registrable_label_count(labels: list[str]) -> int:
+    if len(labels) >= 3 and f"{labels[-2]}.{labels[-1]}" in _TWO_LABEL_PUBLIC_SUFFIXES:
+        return 3
+    return 2
+
+
+def _inspect_subdomain_labels(sub_labels: list[str]) -> tuple[str | None, int]:
+    if not sub_labels:
+        return None, 0
+    joined_sub = ".".join(sub_labels)
+    if _UUID_RE.search(joined_sub):
+        return "Subdomain contains unique UUID identifier", len(sub_labels)
+    if _SUBDOMAIN_AT_EMAIL_RE.search(joined_sub):
+        return "Subdomain contains encoded email pattern (-at-/_at_)", len(sub_labels)
+
+    # Detect email addresses flattened into subdomain labels (`alice.corp.example.com.phish.example.org`)
+    if len(sub_labels) >= 3:
+        embedded_tld_indices = [
+            idx for idx in range(2, len(sub_labels)) if sub_labels[idx] in _EMBEDDED_EMAIL_TLDS
+        ]
+        if embedded_tld_indices:
+            # Strip everything through the rightmost embedded TLD (e.g., `alice.corp.example.com`)
+            return (
+                "Subdomain embeds a victim email/domain structure",
+                embedded_tld_indices[-1] + 1,
+            )
+
+    for idx, lbl in enumerate(sub_labels):
+        token_reason = _check_token_segment(lbl)
+        if token_reason is not None:
+            return f"Subdomain label {token_reason}", idx + 1
+
+    return None, 0
+
+
 def _check_token_segment(token: str) -> str | None:
-    """Inspect a single path segment or query value for base64 emails or high-entropy tokens."""
-    if len(token) < 12:
+    """Inspect a single path segment, query value, or subdomain label for emails or tokens."""
+    if len(token) < 12 or token.lower().startswith("xn--"):
         return None
+
+    # Check for hex-encoded email address (case-insensitive safe for DNS labels)
+    if len(token) % 2 == 0 and _HEX_TOKEN_RE.match(token):
+        try:
+            hex_decoded = bytes.fromhex(token).decode("utf-8")
+            if _EMAIL_IN_URL_RE.search(hex_decoded):
+                return "contains hex-encoded email address"
+        except Exception:
+            pass
 
     # Check for base64-encoded email address
     if _BASE64_CANDIDATE_RE.match(token):
@@ -229,6 +326,17 @@ def _check_token_segment(token: str) -> str | None:
                     return "contains base64-encoded email address"
             except Exception:
                 pass
+
+    # Check for base32-encoded email address (used in case-insensitive DNS subdomains)
+    if _BASE32_CANDIDATE_RE.match(token):
+        b32_padded = token.upper().rstrip("=")
+        b32_padded += "=" * ((8 - len(b32_padded) % 8) % 8)
+        try:
+            decoded_b32 = base64.b32decode(b32_padded).decode("utf-8")
+            if _EMAIL_IN_URL_RE.search(decoded_b32):
+                return "contains base32-encoded email address"
+        except Exception:
+            pass
 
     if _HEX_TOKEN_RE.match(token):
         return "looks like a hex token/identifier"
@@ -692,6 +800,32 @@ def enrich_iocs(
                 ioc_value=ioc_value,
             )
 
+    skipped_privacy_domains: set[str] = set()
+
+    def _enqueue_domain_safely(priority: int, domain_name: str) -> None:
+        is_sens_dom, dom_reason, safe_parent = contains_sensitive_domain_data(domain_name)
+        if is_sens_dom:
+            if domain_name not in skipped_privacy_domains:
+                skipped_privacy_domains.add(domain_name)
+                fallback_note = (
+                    f"querying parent '{safe_parent}' only"
+                    if safe_parent
+                    else "no safe parent domain to query"
+                )
+                immediate_records.append((
+                    _next_seq(),
+                    EnrichmentRecord(
+                        ioc_type=IOCType.DOMAIN,
+                        ioc_value=domain_name,
+                        status=LookupStatus.SKIPPED_PRIVACY,
+                        detail=f"{dom_reason}; {fallback_note}",
+                    ),
+                ))
+            if safe_parent:
+                _enqueue(priority, IOCType.DOMAIN, safe_parent)
+            return
+        _enqueue(priority, IOCType.DOMAIN, domain_name)
+
     # Priority 1: Attachment SHA-256 hashes (highest signal, zero PII exposure)
     for att in bundle.attachments:
         _enqueue(10, IOCType.SHA256, att.sha256)
@@ -706,10 +840,10 @@ def enrich_iocs(
                     ioc_type=IOCType.URL,
                     ioc_value=link.url,
                     status=LookupStatus.SKIPPED_PRIVACY,
-                    detail=f"{privacy_reason}; querying host only",
+                    detail=f"{privacy_reason}; querying safe host only",
                 ),
             ))
-            # Ensure the host (domain or routable IP) is queued for lookup instead!
+            # Ensure the safe host (stripped parent domain or routable IP) is queued instead!
             host_priority = 25 if link.has_domain_mismatch else 35
             ip_check = classify_ip(link.domain, source="url")
             if ip_check is not None:
@@ -718,17 +852,17 @@ def enrich_iocs(
             else:
                 dom_norm = normalize_domain(link.domain)
                 if dom_norm is not None:
-                    _enqueue(host_priority, IOCType.DOMAIN, dom_norm[0])
+                    _enqueue_domain_safely(host_priority, dom_norm[0])
             continue
 
         url_priority = 20 if link.has_domain_mismatch else 30
         _enqueue(url_priority, IOCType.URL, link.url)
         if link.has_domain_mismatch and normalize_domain(link.domain) is not None:
-            _enqueue(25, IOCType.DOMAIN, link.domain)
+            _enqueue_domain_safely(25, link.domain)
 
-    # Priority 4: Domains
+    # Priority 4: Domains (checking subdomains for victim emails/tokens too!)
     for domain in bundle.domains:
-        _enqueue(40, IOCType.DOMAIN, domain)
+        _enqueue_domain_safely(40, domain)
 
     # Priority 5: Routable IPs (non-routable IPs skipped immediately without using budget)
     for ip_item in bundle.ips:

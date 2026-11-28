@@ -273,7 +273,7 @@ class TriggeredRule:
 
 @dataclass(frozen=True, slots=True)
 class ScoreResult:
-    """Final risk score (0-100), verdict, and itemized rule breakdown."""
+    """Final risk score (0-100), verdict, overrides, qualifiers, and itemized rule breakdown."""
 
     score: int
     raw_score: int
@@ -281,3 +281,20 @@ class ScoreResult:
     triggered_rules: tuple[TriggeredRule, ...]
     suspicious_threshold: int
     malicious_threshold: int
+    verdict_qualifiers: tuple[str, ...] = ()
+    override_reasons: tuple[str, ...] = ()
+
+    @property
+    def is_overridden(self) -> bool:
+        return bool(self.override_reasons)
+
+    @property
+    def verdict_label(self) -> str:
+        """Human-readable verdict string prominently surfacing incomplete/unverified caveats."""
+        base = str(self.verdict)
+        if not self.verdict_qualifiers:
+            return base
+        joined = "; ".join(self.verdict_qualifiers)
+        if self.verdict == Verdict.CLEAN:
+            return f"{base} (UNVERIFIED: {joined})"
+        return f"{base} ({joined})"

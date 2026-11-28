@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from phishing_analyzer.models import Verdict
+
 PLACEHOLDER_API_KEYS = frozenset({
     "",
     "your_virustotal_v3_api_key_here",
@@ -75,6 +77,15 @@ class VirusTotalRuleConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class OverrideConfig:
+    """Configurable high-confidence overrides that force a MALICIOUS verdict."""
+
+    enabled: bool = True
+    vt_attachment_malicious_min_engines: int = 5
+    vt_url_or_domain_malicious_min_engines: int = 8
+
+
+@dataclass(frozen=True, slots=True)
 class IndicatorLists:
     """Configurable indicator pattern lists used by heuristic rules."""
 
@@ -96,6 +107,7 @@ class RuleDefinition:
     category: str
     description: str
     enabled: bool = True
+    force_verdict: Verdict | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +117,7 @@ class ScoringConfig:
     thresholds: ThresholdConfig
     virustotal: VirusTotalRuleConfig
     lists: IndicatorLists
+    overrides: OverrideConfig = field(default_factory=OverrideConfig)
     rules: dict[str, RuleDefinition] = field(default_factory=dict)
     trusted_authserv_ids: tuple[str, ...] = ()
 
@@ -328,6 +341,28 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
             "[virustotal] malicious_high_min_engines must be greater than malicious_low_min_engines"
         )
 
+    overrides_raw = raw_data.get("overrides", {})
+    if not isinstance(overrides_raw, dict):
+        raise ConfigError("[overrides] must be a TOML table")
+    overrides_enabled = overrides_raw.get("enabled", True)
+    if not isinstance(overrides_enabled, bool):
+        raise ConfigError("'overrides.enabled' must be a boolean")
+    overrides_cfg = OverrideConfig(
+        enabled=overrides_enabled,
+        vt_attachment_malicious_min_engines=_require_positive_int(
+            overrides_raw,
+            "vt_attachment_malicious_min_engines",
+            default=5,
+            section="overrides",
+        ),
+        vt_url_or_domain_malicious_min_engines=_require_positive_int(
+            overrides_raw,
+            "vt_url_or_domain_malicious_min_engines",
+            default=8,
+            section="overrides",
+        ),
+    )
+
     lists_raw = raw_data.get("lists", {})
     if not isinstance(lists_raw, dict):
         raise ConfigError("[lists] must be a TOML table")
@@ -372,12 +407,25 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
         if not isinstance(enabled, bool):
             raise ConfigError(f"Rule 'rules.{rule_id}.enabled' must be a boolean")
 
+        force_verdict_raw = entry.get("force_verdict")
+        force_verdict: Verdict | None = None
+        if force_verdict_raw is not None:
+            if not isinstance(force_verdict_raw, str):
+                raise ConfigError(f"Rule 'rules.{rule_id}.force_verdict' must be a string")
+            try:
+                force_verdict = Verdict(force_verdict_raw.strip().upper())
+            except ValueError as exc:
+                raise ConfigError(
+                    f"Rule 'rules.{rule_id}.force_verdict' must be CLEAN, SUSPICIOUS, or MALICIOUS"
+                ) from exc
+
         rules[rule_id] = RuleDefinition(
             rule_id=rule_id,
             points=points,
             category=category.strip(),
             description=description.strip(),
             enabled=enabled,
+            force_verdict=force_verdict,
         )
 
     return ScoringConfig(
@@ -388,6 +436,7 @@ def load_scoring_config(config_path: Path | None = None) -> ScoringConfig:
         ),
         virustotal=vt_cfg,
         lists=indicator_lists,
+        overrides=overrides_cfg,
         rules=rules,
         trusted_authserv_ids=trusted_authserv_ids,
     )

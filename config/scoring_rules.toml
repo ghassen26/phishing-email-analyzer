@@ -22,6 +22,13 @@ malicious_low_min_engines = 1
 suspicious_min_engines = 2
 max_lookups_per_email = 15
 
+[overrides]
+# High-confidence threat indicators force a MALICIOUS verdict even when the numeric score
+# from other rules is below thresholds.malicious.
+enabled = true
+vt_attachment_malicious_min_engines = 5
+vt_url_or_domain_malicious_min_engines = 8
+
 [lists]
 executable_extensions = [
     ".exe", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
@@ -80,10 +87,28 @@ enabled = true
 [rules.missing_auth]
 points = 10
 category = "authentication"
-description = "No SPF, DKIM, or DMARC authentication results present"
+description = "No verified SPF, DKIM, or DMARC authentication results present"
+enabled = true
+
+[rules.auth_header_conflict]
+points = 25
+category = "authentication"
+description = "Conflicting or untrusted Authentication-Results headers detected (possible forgery)"
 enabled = true
 
 # --- Header & Sender Anomaly Rules ---
+
+[rules.missing_from_header]
+points = 15
+category = "headers"
+description = "Missing or unparseable RFC 5322 From header"
+enabled = true
+
+[rules.duplicate_from_header]
+points = 25
+category = "headers"
+description = "Multiple From headers detected (possible RFC 5322 header smuggling)"
+enabled = true
 
 [rules.reply_to_domain_mismatch]
 points = 20

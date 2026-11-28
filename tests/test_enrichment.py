@@ -20,6 +20,7 @@ from phishing_analyzer.enrichment import (
     VTSecurityError,
     VirusTotalClient,
     _validate_vt_url,
+    contains_sensitive_domain_data,
     contains_sensitive_url_data,
     encode_vt_url_id,
     enrich_iocs,
@@ -422,3 +423,64 @@ class TestPrioritizationBudgetAndOfflineCompleteness:
         assert len(summary.records) == 1
         assert summary.records[0].status == LookupStatus.SKIPPED_OFFLINE
         assert summary.records[0].is_verified is False
+
+
+class TestSubdomainPrivacyFiltering:
+    """Tests ensuring subdomains containing victim emails or tokens are never sent to VirusTotal."""
+
+    @pytest.mark.parametrize(
+        ("sensitive_domain", "expected_safe_parent"),
+        [
+            ("9f86d081884c7d659a2feaa0c55ad015.phish.example.org", "phish.example.org"),
+            ("550e8400-e29b-41d4-a716-446655440000.example.org", "example.org"),
+            (f"{b'victim@example.com'.hex()}.login.example.org", "login.example.org"),
+            ("alice-at-corp.example.org", "example.org"),
+            ("alice.corp.example.com.phish.example.org", "phish.example.org"),
+        ],
+    )
+    def test_subdomain_with_email_or_token_is_skipped_and_queries_parent_only(
+        self,
+        sensitive_domain: str,
+        expected_safe_parent: str,
+        tmp_path: Path,
+    ) -> None:
+        is_sens, reason, safe_parent = contains_sensitive_domain_data(sensitive_domain)
+        assert is_sens is True
+        assert reason is not None
+        assert safe_parent == expected_safe_parent
+
+        called_endpoints: list[str] = []
+
+        def mock_ok(
+            req: urllib.request.Request, _timeout: float
+        ) -> tuple[int, dict[str, str], bytes]:
+            called_endpoints.append(req.full_url)
+            return 200, {}, _vt_200_body(malicious=4)
+
+        clock = FakeClock()
+        client = VirusTotalClient(
+            "dummy_key",
+            min_request_interval_seconds=0.0,
+            transport=mock_ok,
+            monotonic_fn=clock.time,
+            sleep_fn=clock.sleep,
+        )
+
+        url_with_sens_sub = f"https://{sensitive_domain}/login"
+        bundle = IOCBundle(
+            urls=(ExtractedLink(url=url_with_sens_sub, domain=sensitive_domain, scheme="https"),),
+            domains=(sensitive_domain,),
+        )
+        env = EnvSettings(vt_api_key="dummy_key", vt_cache_path=tmp_path / "vt.sqlite")
+        summary = enrich_iocs(bundle, env, client=client)
+
+        # Neither the URL nor the victim-specific subdomain was sent to VirusTotal!
+        assert called_endpoints == [
+            f"https://www.virustotal.com/api/v3/domains/{expected_safe_parent}"
+        ]
+        statuses = {(r.ioc_type, r.ioc_value): r.status for r in summary.records}
+        assert statuses[(IOCType.URL, url_with_sens_sub)] == LookupStatus.SKIPPED_PRIVACY
+        assert statuses[(IOCType.DOMAIN, sensitive_domain)] == LookupStatus.SKIPPED_PRIVACY
+        assert statuses[(IOCType.DOMAIN, expected_safe_parent)] == LookupStatus.ENRICHED
+        assert summary.completeness == EnrichmentCompleteness.INCOMPLETE
+
