@@ -1,0 +1,37 @@
+Return-Path: <billing@example.com>
+Received: from smtp.billing-portal.example.net (smtp.billing-portal.example.net [203.0.113.44])
+	by mx.example.com with ESMTP id inv202611;
+	Sat, 28 Nov 2026 08:15:10 +0000
+Authentication-Results: mx.example.com;
+	spf=softfail smtp.mailfrom=example.com;
+	dkim=none;
+	dmarc=none
+From: "Accounts Payable" <billing@example.com>
+Reply-To: remittances@billing-portal.example.net
+To: finance@example.com
+Subject: Overdue Invoice: Immediate Action Required
+Date: Sat, 28 Nov 2026 08:15:00 +0000
+Message-ID: <20261128081500.inv8841@billing-portal.example.net>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="susp-mix-002"
+
+--susp-mix-002
+Content-Type: text/plain; charset="utf-8"
+
+Dear Finance Team,
+
+Your account has an overdue invoice requiring immediate action today.
+Please review the updated remittance schedule on our external portal:
+https://billing-portal.example.net/invoices/2026-11
+
+Reply directly to this email if you need updated wire instructions.
+
+Accounts Payable
+--susp-mix-002
+Content-Type: text/plain; charset="utf-8"
+Content-Disposition: attachment; filename="Invoice_2026_11.txt"
+Content-Transfer-Encoding: base64
+
+U3ludGhldGljIHZlbmRvciBpbnZvaWNlIHBsYWNlaG9sZGVyIGZvciBTT0MgdHJpYWdlIHRlc3Rp
+bmcuCg==
+--susp-mix-002--

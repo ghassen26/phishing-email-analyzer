@@ -1,0 +1,55 @@
+Return-Path: <bounce@news.example.com>
+Received: from mail-out.news.example.com (mail-out.news.example.com [192.0.2.15])
+	by mx.example.com with ESMTPS id q4rel2026;
+	Sat, 28 Nov 2026 08:00:05 +0000
+Authentication-Results: mx.example.com;
+	spf=pass smtp.mailfrom=news.example.com;
+	dkim=pass header.d=news.example.com;
+	dmarc=pass header.from=news.example.com
+From: "Example Engineering Digest" <digest@news.example.com>
+Reply-To: digest@news.example.com
+To: engineering@example.com
+Subject: Q4 Platform Release Notes
+Date: Sat, 28 Nov 2026 08:00:00 +0000
+Message-ID: <20261128080000.q4digest@news.example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="clean-mix-001"
+
+--clean-mix-001
+Content-Type: multipart/alternative; boundary="clean-alt-001"
+
+--clean-alt-001
+Content-Type: text/plain; charset="utf-8"
+
+Hello Engineering Team,
+
+The Q4 platform release notes have been published on the internal engineering blog:
+https://www.example.com/blog/q4-platform-notes
+
+A plain-text summary is also attached for convenience.
+
+Regards,
+Example Engineering Digest
+--clean-alt-001
+Content-Type: text/html; charset="utf-8"
+
+<html>
+  <body>
+    <p>Hello Engineering Team,</p>
+    <p>
+      The Q4 platform release notes have been published on the internal blog:
+      <a href="https://www.example.com/blog/q4-platform-notes">https://www.example.com/blog/q4-platform-notes</a>
+    </p>
+    <p>Regards,<br>Example Engineering Digest</p>
+  </body>
+</html>
+--clean-alt-001--
+
+--clean-mix-001
+Content-Type: text/plain; charset="utf-8"
+Content-Disposition: attachment; filename="Release_Summary.txt"
+Content-Transfer-Encoding: base64
+
+RXhhbXBsZSBQbGF0Zm9ybSBRNCBSZWxlYXNlIFN1bW1hcnkgLSBTeW50aGV0aWMgQmVuaWduIEF0
+dGFjaG1lbnQuCg==
+--clean-mix-001--
