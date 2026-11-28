@@ -207,11 +207,12 @@ def _score_headers(
         )
 
     if hdrs.from_addr is None:
-        _emit(
-            triggered,
-            config.get_rule("missing_from_header"),
-            "Email has no valid RFC 5322 From mailbox",
-        )
+        if not parsed_email.is_pdf_document:
+            _emit(
+                triggered,
+                config.get_rule("missing_from_header"),
+                "Email has no valid RFC 5322 From mailbox",
+            )
         return
 
     from_domain = hdrs.from_addr.domain

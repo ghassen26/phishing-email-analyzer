@@ -33,8 +33,8 @@ Manual phishing email triage is repetitive and error-prone:
    - Attaches prominent qualifiers next to the verdict whenever enrichment is skipped/incomplete or MIME content was truncated.
 5. **Injection-Resistant Markdown Triage Reports (`report.py`)**
    - Escapes untrusted email fields against Markdown, HTML (`<script>`, `<img>`, `<svg>`), image-beacon, and table-pipe injection, while defanging IOCs across headers, tables, rule evidence, and error details.
-6. **Bilingual Offline Web Workbench (`platform_local.py` + `platform.html`)**
-   - Runs locally on `http://127.0.0.1:8765` with zero external network calls, one-click synthetic sample triage, `.eml` upload validation, lossless **English / Arabic (RTL)** switching, authentication provenance warnings, and **A4 report-only Print / Save as PDF**.
+6. **Bilingual Offline Web Workbench (`platform_local.py` + `platform.html`, `pdf_parser.py`)**
+   - Runs locally on `http://127.0.0.1:8765` with zero external network calls, `.eml` and `.pdf` upload support, one-click synthetic sample triage, lossless **English / Arabic (RTL)** switching, authentication provenance warnings, and **A4 report-only Print / Save as PDF**.
 
 ---
 

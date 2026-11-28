@@ -38,6 +38,7 @@ from phishing_analyzer.models import (
     Verdict,
 )
 from phishing_analyzer.parser import parse_eml_bytes
+from phishing_analyzer.pdf_parser import PDFValidationError, parse_pdf_bytes
 from phishing_analyzer.report import defang_free_text, redact_sensitive_strings
 from phishing_analyzer.scoring import score_email
 
@@ -111,20 +112,24 @@ AR_IOC_TYPES: dict[str, str] = {
 
 ERROR_MESSAGES: dict[str, tuple[str, str]] = {
     "empty_file": (
-        "The selected file is empty (0 bytes or whitespace only). Choose a non-empty RFC 5322 .eml file.",
-        "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف بريد إلكتروني صالح بصيغة ‎.eml‎.",
+        "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
+        "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
     ),
     "oversized_file": (
-        "The selected file exceeds the 25 MiB limit. Choose an .eml file up to 25 MiB.",
-        "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ لا يتجاوز 25 ميبيبايت.",
+        "The selected file exceeds the 25 MiB limit. Choose an .eml or .pdf file up to 25 MiB.",
+        "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ أو ‎.pdf‎ لا يتجاوز 25 ميبيبايت.",
     ),
     "invalid_extension": (
-        "Unsupported file extension. Choose an email file ending with .eml.",
-        "امتداد الملف غير مدعوم. يرجى اختيار ملف رسالة بريد إلكتروني ينتهي بالامتداد ‎.eml‎.",
+        "Unsupported file extension. Choose a file ending with .eml or .pdf.",
+        "امتداد الملف غير مدعوم. يرجى اختيار ملف ينتهي بالامتداد ‎.eml‎ أو ‎.pdf‎.",
     ),
     "invalid_eml": (
         "Invalid email format: file is not a valid RFC 5322 .eml message (binary file or missing email headers).",
         "تنسيق الملف غير صالح: الملف ليس رسالة بريد إلكتروني صالحة وفق معيار RFC 5322 (محتوى ثنائي أو ترويسات بريد مفقودة).",
+    ),
+    "invalid_pdf": (
+        "Invalid PDF file: the uploaded .pdf file is missing a valid %PDF- header or is corrupted.",
+        "ملف PDF غير صالح: الملف المرفوع لا يحتوي على ترويسة ‎%PDF-‎ صحيحة أو أنه تالف.",
     ),
     "invalid_sample": (
         "Unknown sample ID. Select one of the allowlisted synthetic samples.",
@@ -280,25 +285,35 @@ def analyze_email_bytes(
     source_name: str = "uploaded_email.eml",
     analyzed_at: dt.datetime | None = None,
 ) -> dict[str, object]:
-    """Run the offline analyzer pipeline on raw .eml bytes and render EN/AR HTML reports."""
+    """Run the offline analyzer pipeline on raw .eml or .pdf bytes and render EN/AR HTML reports."""
     if not raw or not raw.strip():
         raise WebInputError("empty_file", 400)
     if len(raw) > LIMIT:
         raise WebInputError("oversized_file", 413)
-    if not source_name.lower().endswith(".eml"):
-        raise WebInputError("invalid_extension", 400)
 
-    try:
-        _verify_looks_like_email(raw, Path(source_name))
-    except InputValidationError as exc:
-        raise WebInputError("invalid_eml", 400) from exc
+    lower_name = source_name.lower()
+    is_pdf = lower_name.endswith(".pdf")
+    is_eml = lower_name.endswith(".eml")
+    if not (is_eml or is_pdf):
+        raise WebInputError("invalid_extension", 400)
 
     env = load_env_settings(ROOT / ".env")
     config = load_scoring_config(ROOT / "config/scoring_rules.toml")
     secrets = (env.vt_api_key,) if env.vt_api_key else ()
 
-    trusted_ids = resolve_trusted_authserv_ids(env, config)
-    parsed_email = parse_eml_bytes(raw, trusted_authserv_ids=trusted_ids or None)
+    if is_pdf:
+        try:
+            parsed_email = parse_pdf_bytes(raw, source_name=source_name)
+        except PDFValidationError as exc:
+            raise WebInputError("invalid_pdf", 400) from exc
+    else:
+        try:
+            _verify_looks_like_email(raw, Path(source_name))
+        except InputValidationError as exc:
+            raise WebInputError("invalid_eml", 400) from exc
+        trusted_ids = resolve_trusted_authserv_ids(env, config)
+        parsed_email = parse_eml_bytes(raw, trusted_authserv_ids=trusted_ids or None)
+
     iocs = extract_iocs(parsed_email)
     enrichment = enrich_iocs(iocs, env, offline=True)
     score_result = score_email(parsed_email, iocs, enrichment, config)
@@ -861,7 +876,8 @@ class Handler(BaseHTTPRequestHandler):
             if sample_param is not None:
                 source_name, raw_bytes = resolve_allowlisted_sample(sample_param)
             else:
-                if self.headers.get("Content-Type") != "message/rfc822":
+                ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                if ctype not in ("message/rfc822", "application/pdf", "application/octet-stream"):
                     self.send_error(403)
                     return
                 try:
@@ -872,7 +888,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise WebInputError("empty_file", 400)
                 if size > LIMIT:
                     raise WebInputError("oversized_file", 413)
-                source_name = sanitize_upload_filename(self.headers.get("X-Filename"))
+                raw_hdr_name = self.headers.get("X-Filename")
+                if not raw_hdr_name and ctype == "application/pdf":
+                    source_name = "uploaded_document.pdf"
+                else:
+                    source_name = sanitize_upload_filename(raw_hdr_name)
                 raw_bytes = self.rfile.read(size)
 
             analysis = analyze_email_bytes(raw_bytes, source_name=source_name)

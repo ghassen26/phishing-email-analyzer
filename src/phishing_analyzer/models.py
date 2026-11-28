@@ -143,7 +143,7 @@ class RawAttachment:
 
 @dataclass(frozen=True, slots=True)
 class ParsedEmail:
-    """Complete output of the .eml parser stage."""
+    """Complete output of the .eml / .pdf parser stage."""
 
     headers: ParsedHeaders
     plain_body: str
@@ -151,6 +151,7 @@ class ParsedEmail:
     attachments: tuple[RawAttachment, ...] = ()
     is_truncated: bool = False
     truncation_reasons: tuple[str, ...] = ()
+    is_pdf_document: bool = False
 
 
 @dataclass(frozen=True, slots=True)

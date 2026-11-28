@@ -78,8 +78,10 @@ class TestPlatformUIAndSampleAllowlist:
         assert "text/html" in hdrs["content-type"]
         html = body.decode("utf-8")
 
-        # Upload button disabled until a file is chosen
+        # Upload button disabled until a file is chosen, and file input accepts both .eml and .pdf
         assert 'id="analyze" type="button" disabled' in html
+        assert 'accept=".eml,.pdf,message/rfc822,application/pdf"' in html
+        assert "Upload an .eml or .pdf file" in html
         # Discoverable synthetic samples hydrated from allowlist
         assert "clean_newsletter.eml" in html
         assert "suspicious_vendor_invoice.eml" in html
@@ -265,23 +267,39 @@ class TestUploadValidationOverridesAndEscaping:
         assert c_ws == 400
         assert json.loads(b_ws.decode("utf-8"))["error_code"] == "empty_file"
 
-        # 3. Non-.eml extension -> 400 invalid_extension
+        # 3. Unsupported extension (.docx) -> 400 invalid_extension
         c_ext, _, b_ext = _http_request(
             host,
             port,
             "POST",
             "/analyze",
-            body=b"From: a@example.com\r\nSubject: Test\r\n\r\nHi\r\n",
+            body=b"PK\x03\x04dummy",
             headers={
-                "Content-Type": "message/rfc822",
+                "Content-Type": "application/octet-stream",
                 "Accept": "application/json",
-                "X-Filename": "invoice.pdf",
+                "X-Filename": "invoice.docx",
             },
         )
         assert c_ext == 400
         assert json.loads(b_ext.decode("utf-8"))["error_code"] == "invalid_extension"
 
-        # 4. Binary PDF disguised as .eml -> 400 invalid_eml
+        # 4. Corrupt / non-PDF file named .pdf -> 400 invalid_pdf
+        c_bad_pdf, _, b_bad_pdf = _http_request(
+            host,
+            port,
+            "POST",
+            "/analyze",
+            body=b"This is plain text, not a %PDF document",
+            headers={
+                "Content-Type": "application/pdf",
+                "Accept": "application/json",
+                "X-Filename": "corrupt.pdf",
+            },
+        )
+        assert c_bad_pdf == 400
+        assert json.loads(b_bad_pdf.decode("utf-8"))["error_code"] == "invalid_pdf"
+
+        # 5. Binary PDF disguised as .eml -> 400 invalid_eml
         c_pdf, _, b_pdf = _http_request(
             host,
             port,
@@ -297,7 +315,64 @@ class TestUploadValidationOverridesAndEscaping:
         assert c_pdf == 400
         assert json.loads(b_pdf.decode("utf-8"))["error_code"] == "invalid_eml"
 
-        # 5. Oversized payload check -> 413 oversized_file
+        # 6. Valid benign & phishing .pdf uploads succeed offline and extract URI links + SHA-256
+        benign_pdf = (
+            b"%PDF-1.4\n"
+            b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+            b"3 0 obj\n<< /Length 64 >>\nstream\n"
+            b"BT (Q4 Release Notes https://www.example.com/docs) Tj ET\n"
+            b"endstream\nendobj\n%%EOF\n"
+        )
+        c_ok_pdf, _, b_ok_pdf = _http_request(
+            host,
+            port,
+            "POST",
+            "/analyze?lang=en",
+            body=benign_pdf,
+            headers={
+                "Content-Type": "application/pdf",
+                "Accept": "application/json",
+                "X-Filename": "Release_Notes.pdf",
+            },
+        )
+        assert c_ok_pdf == 200
+        ok_pdf_json = json.loads(b_ok_pdf.decode("utf-8"))
+        assert ok_pdf_json["verdict"] == "CLEAN"
+        assert ok_pdf_json["score"] == 10
+        assert "hxxps://www[.]example[.]com/docs" in ok_pdf_json["html"]["en"]
+        assert "Release_Notes.pdf" in ok_pdf_json["html"]["ar"]
+
+        phish_pdf = (
+            b"%PDF-1.7\n"
+            b"1 0 obj\n<< /S /URI /URI (http://198.51.100.77/login) /JavaScript <<>> >>\nendobj\n"
+            b"2 0 obj\n<< /Length 168 >>\nstream\n"
+            b"BT\n"
+            b"(From: Accounts Payable <billing@example.com>) Tj\n"
+            b"(Reply-To: collector@drop.example.net) Tj\n"
+            b"(Subject: Urgent Action Required: Overdue Invoice) Tj\n"
+            b"ET\n"
+            b"endstream\nendobj\n%%EOF\n"
+        )
+        c_mal_pdf, _, b_mal_pdf = _http_request(
+            host,
+            port,
+            "POST",
+            "/analyze?lang=ar",
+            body=phish_pdf,
+            headers={
+                "Content-Type": "application/pdf",
+                "Accept": "application/json",
+                "X-Filename": "Urgent_Invoice.pdf",
+            },
+        )
+        assert c_mal_pdf == 200
+        mal_pdf_json = json.loads(b_mal_pdf.decode("utf-8"))
+        assert mal_pdf_json["verdict"] == "MALICIOUS"
+        assert mal_pdf_json["score"] >= 60
+        assert "hxxp://198[.]51[.]100[.]77/login" in mal_pdf_json["html"]["ar"]
+        assert "/JavaScript" in mal_pdf_json["html"]["en"]
+
+        # 7. Oversized payload check -> 413 oversized_file
         with pytest.raises(platform_local.WebInputError) as exc_info:
             platform_local.analyze_email_bytes(b"A" * (platform_local.LIMIT + 1), source_name="big.eml")
         assert exc_info.value.http_status == 413

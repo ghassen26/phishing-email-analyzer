@@ -26,7 +26,7 @@
         <div class="upload-box">
           <h2 id="upload-heading"></h2>
           <div class="actions">
-            <input id="file" type="file" accept=".eml">
+            <input id="file" type="file" accept=".eml,.pdf,message/rfc822,application/pdf">
             <button id="analyze" type="button" disabled></button>
           </div>
           <small id="limit"></small>
@@ -67,57 +67,59 @@
         reportTitlePrefix: "Triage Report",
         title: "Offline Phishing Email Triage",
         intro: "Inspect .eml messages locally on 127.0.0.1 and review the transparent evidence behind every risk point.",
-        uploadHeading: "Upload an .eml file",
-        analyzeBtn: "Analyze uploaded email",
-        limit: "Accepted format: RFC 5322 .eml files · up to 25 MiB · 0 external network requests",
+        uploadHeading: "Upload an .eml or .pdf file",
+        analyzeBtn: "Analyze uploaded file",
+        limit: "Accepted formats: .eml or .pdf files · up to 25 MiB · 0 external network requests",
         sampleHeading: "Try a sample",
         sampleHint: "Run the exact same analysis pipeline on a bundled synthetic email from samples/:",
-        selectedLabel: "Selected email:",
-        noneSelected: "None selected yet — choose an .eml file or click a synthetic sample above.",
+        selectedLabel: "Selected email / file:",
+        noneSelected: "None selected yet — choose an .eml or .pdf file, or click a synthetic sample above.",
         uploadedTag: "Uploaded file",
         sampleTag: "Synthetic sample",
         printBtn: "Print / Save as PDF",
         printHint: "Choose \"Save as PDF\" in the browser print dialog (A4 report-only layout).",
         analyzingPrefix: "Analyzing",
         errors: {
-          choose_first: "Select an .eml file before clicking Analyze.",
-          empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty RFC 5322 .eml file.",
-          oversized_file: "The selected file exceeds the 25 MiB limit. Choose an .eml file up to 25 MiB.",
-          invalid_extension: "Unsupported file extension. Choose an email file ending with .eml.",
+          choose_first: "Select an .eml or .pdf file before clicking Analyze.",
+          empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
+          oversized_file: "The selected file exceeds the 25 MiB limit. Choose an .eml or .pdf file up to 25 MiB.",
+          invalid_extension: "Unsupported file extension. Choose a file ending with .eml or .pdf.",
           invalid_eml: "Invalid email format: file is not a valid RFC 5322 .eml message (binary file or missing email headers).",
+          invalid_pdf: "Invalid PDF file: the uploaded .pdf file is missing a valid %PDF- header or is corrupted.",
           invalid_sample: "Unknown sample ID. Select one of the allowlisted synthetic samples.",
           server_error: "Unable to complete local analysis. Verify the local server is running on 127.0.0.1."
         },
-        fileAria: "Choose an .eml email file"
+        fileAria: "Choose an .eml or .pdf file"
       },
       ar: {
         brand: "◈   فرز البريد التصيّدي · محلي دون اتصال (127.0.0.1)",
         pageTitle: "محلل البريد التصيّدي — فرز محلي",
         reportTitlePrefix: "تقرير فرز البريد",
         title: "تحليل وفرز البريد التصيّدي دون اتصال",
-        intro: "افحص رسائل البريد بصيغة ‎.eml‎ محليًا على 127.0.0.1 وراجع الأدلة التفصيلية وراء كل نقطة خطورة.",
-        uploadHeading: "رفع ملف بريد ‎.eml‎",
+        intro: "افحص رسائل البريد بصيغة ‎.eml‎ أو ‎.pdf‎ محليًا على 127.0.0.1 وراجع الأدلة التفصيلية وراء كل نقطة خطورة.",
+        uploadHeading: "رفع ملف بريد أو مستند (‎.eml‎ أو ‎.pdf‎)",
         analyzeBtn: "تحليل الملف المرفوع",
-        limit: "الصيغة المقبولة: ملفات RFC 5322 ‎.eml‎ · حتى 25 ميبيبايت · صفر اتصالات خارجية",
+        limit: "الصيغ المقبولة: ملفات ‎.eml‎ أو ‎.pdf‎ · حتى 25 ميبيبايت · صفر اتصالات خارجية",
         sampleHeading: "جرّب عينة جاهزة",
         sampleHint: "شغّل مسار التحليل ذاته على إحدى الرسائل الاصطناعية المضمّنة في مجلد samples/:",
-        selectedLabel: "الرسالة المحددة:",
-        noneSelected: "لم يتم اختيار رسالة بعد — اختر ملف ‎.eml‎ أو انقر على إحدى العينات التجريبية أعلاه.",
+        selectedLabel: "الملف المحدد:",
+        noneSelected: "لم يتم اختيار ملف بعد — اختر ملف ‎.eml‎ أو ‎.pdf‎ أو انقر على إحدى العينات التجريبية أعلاه.",
         uploadedTag: "ملف مرفوع",
         sampleTag: "عينة تجريبية",
         printBtn: "طباعة التقرير / حفظ كملف PDF",
         printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (تخطيط A4 للتقرير فقط).",
         analyzingPrefix: "جارٍ تحليل",
         errors: {
-          choose_first: "اختر ملف ‎.eml‎ أولًا قبل النقر على زر التحليل.",
-          empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف بريد إلكتروني صالح بصيغة ‎.eml‎.",
-          oversized_file: "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ لا يتجاوز 25 ميبيبايت.",
-          invalid_extension: "امتداد الملف غير مدعوم. يرجى اختيار ملف رسالة بريد إلكتروني ينتهي بالامتداد ‎.eml‎.",
+          choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ أولًا قبل النقر على زر التحليل.",
+          empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
+          oversized_file: "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ أو ‎.pdf‎ لا يتجاوز 25 ميبيبايت.",
+          invalid_extension: "امتداد الملف غير مدعوم. يرجى اختيار ملف ينتهي بالامتداد ‎.eml‎ أو ‎.pdf‎.",
           invalid_eml: "تنسيق الملف غير صالح: الملف ليس رسالة بريد إلكتروني صالحة وفق معيار RFC 5322 (محتوى ثنائي أو ترويسات بريد مفقودة).",
+          invalid_pdf: "ملف PDF غير صالح: الملف المرفوع لا يحتوي على ترويسة ‎%PDF-‎ صحيحة أو أنه تالف.",
           invalid_sample: "معرّف العينة غير صالح. يرجى اختيار إحدى العينات التجريبية المعتمدة.",
           server_error: "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
         },
-        fileAria: "اختر ملف بريد إلكتروني بصيغة EML"
+        fileAria: "اختر ملف بريد أو مستند بصيغة EML أو PDF"
       }
     };
 
@@ -308,7 +310,10 @@
       renderSampleButtons();
       renderSelectedSource();
 
-      if (!file.name.toLowerCase().endsWith(".eml")) {
+      const lowerName = file.name.toLowerCase();
+      const isPdf = lowerName.endsWith(".pdf");
+      const isEml = lowerName.endsWith(".eml");
+      if (!isEml && !isPdf) {
         state.reportData = null;
         state.errorCode = "invalid_extension";
         state.serverErrorMsg = null;
@@ -339,7 +344,7 @@
         {
           method: "POST",
           headers: {
-            "Content-Type": "message/rfc822",
+            "Content-Type": isPdf ? "application/pdf" : "message/rfc822",
             "Accept": "application/json",
             "X-Filename": encodeURIComponent(file.name)
           },
