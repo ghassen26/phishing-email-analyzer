@@ -1,0 +1,177 @@
+# Transparent Phishing Risk Scoring Configuration
+# Final score is clamped to [0, max_score]. Every triggered rule is itemized in the report.
+
+[thresholds]
+suspicious = 25   # 0..24  -> CLEAN, 25..59 -> SUSPICIOUS
+malicious = 60    # 60..100 -> MALICIOUS
+max_score = 100
+
+[virustotal]
+malicious_high_min_engines = 3
+malicious_low_min_engines = 1
+suspicious_min_engines = 2
+
+[lists]
+executable_extensions = [
+    ".exe", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
+    ".js", ".jse", ".wsf", ".hta", ".lnk", ".iso", ".img", ".msi",
+    ".com", ".pif", ".jar",
+]
+macro_or_smuggling_extensions = [
+    ".docm", ".xlsm", ".pptm", ".dotm", ".xltm",
+    ".html", ".htm", ".shtml", ".svg", ".one",
+]
+benign_decoy_extensions = [
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".txt", ".csv", ".png", ".jpg", ".jpeg", ".zip",
+]
+suspicious_tlds = [
+    ".zip", ".mov", ".top", ".xyz", ".click", ".gq",
+    ".tk", ".ml", ".cf", ".work", ".support",
+]
+credential_path_keywords = [
+    "login", "signin", "sign-in", "verify", "account", "password",
+    "passwd", "auth", "oauth", "token", "webmail", "secure", "billing",
+]
+urgency_keywords = [
+    "urgent", "action required", "immediate action", "verify your account",
+    "suspended", "unusual sign-in", "password expires", "wire transfer",
+    "overdue invoice", "confirm your identity", "security alert", "24 hours",
+]
+urgency_min_matches = 2
+
+# --- Authentication Rules ---
+
+[rules.spf_fail]
+points = 20
+category = "authentication"
+description = "SPF authentication failed or returned permerror"
+enabled = true
+
+[rules.spf_softfail]
+points = 10
+category = "authentication"
+description = "SPF authentication returned softfail"
+enabled = true
+
+[rules.dkim_fail]
+points = 20
+category = "authentication"
+description = "DKIM signature check failed or returned permerror"
+enabled = true
+
+[rules.dmarc_fail]
+points = 25
+category = "authentication"
+description = "DMARC alignment/policy verification failed"
+enabled = true
+
+[rules.missing_auth]
+points = 10
+category = "authentication"
+description = "No SPF, DKIM, or DMARC authentication results present"
+enabled = true
+
+# --- Header & Sender Anomaly Rules ---
+
+[rules.reply_to_domain_mismatch]
+points = 20
+category = "headers"
+description = "Reply-To domain does not match From domain"
+enabled = true
+
+[rules.return_path_domain_mismatch]
+points = 10
+category = "headers"
+description = "Return-Path domain differs from From domain without DMARC pass"
+enabled = true
+
+[rules.display_name_spoof]
+points = 20
+category = "headers"
+description = "From display name contains a mismatched email address or domain"
+enabled = true
+
+# --- URL & Content Heuristic Rules ---
+
+[rules.ip_literal_url]
+points = 25
+category = "urls_content"
+description = "URL uses a raw IP address instead of a domain name"
+enabled = true
+
+[rules.anchor_href_mismatch]
+points = 25
+category = "urls_content"
+description = "HTML link text displays a domain different from the actual href target"
+enabled = true
+
+[rules.punycode_domain]
+points = 20
+category = "urls_content"
+description = "IDN punycode (xn--) domain detected in sender or URL"
+enabled = true
+
+[rules.url_at_obfuscation]
+points = 20
+category = "urls_content"
+description = "URL contains '@' userinfo obfuscation before the destination host"
+enabled = true
+
+[rules.suspicious_tld]
+points = 10
+category = "urls_content"
+description = "Sender or URL uses a configured high-risk top-level domain"
+enabled = true
+
+[rules.insecure_http_credential_url]
+points = 15
+category = "urls_content"
+description = "Unencrypted HTTP URL points to a login or credential path"
+enabled = true
+
+[rules.urgency_keywords]
+points = 10
+category = "urls_content"
+description = "Subject or body contains multiple phishing urgency/lure phrases"
+enabled = true
+
+# --- Attachment Risk Rules ---
+
+[rules.executable_or_script_attachment]
+points = 40
+category = "attachments"
+description = "Attachment has a dangerous executable, script, or disk-image extension"
+enabled = true
+
+[rules.double_extension_attachment]
+points = 35
+category = "attachments"
+description = "Attachment uses a deceptive double extension (e.g., .pdf.exe)"
+enabled = true
+
+[rules.macro_or_smuggling_attachment]
+points = 25
+category = "attachments"
+description = "Attachment uses a macro-enabled Office format or HTML/SVG smuggling type"
+enabled = true
+
+# --- Threat Intelligence Rules (Additive Only) ---
+
+[rules.vt_malicious_high]
+points = 50
+category = "threat_intel"
+description = "VirusTotal flagged one or more IOCs as malicious across multiple engines"
+enabled = true
+
+[rules.vt_malicious_low]
+points = 30
+category = "threat_intel"
+description = "VirusTotal flagged one or more IOCs as malicious by 1-2 engines"
+enabled = true
+
+[rules.vt_suspicious]
+points = 15
+category = "threat_intel"
+description = "VirusTotal flagged one or more IOCs as suspicious"
+enabled = true
