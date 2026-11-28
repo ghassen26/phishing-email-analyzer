@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Phishing Email Analyzer — Local Triage</title>
+  <style>/*THEME*/</style>
+</head>
+<body>
+  <header class="no-print">
+    <b id="brand">◈ &nbsp; EMAIL TRIAGE · LOCAL OFFLINE</b>
+    <select id="lang" aria-label="Language / اللغة">
+      <option value="en">English</option>
+      <option value="ar">العربية</option>
+    </select>
+  </header>
+
+  <main>
+    <div class="hero-intro no-print">
+      <h1 id="title"></h1>
+      <p id="intro"></p>
+    </div>
+
+    <div class="panel no-print">
+      <div class="control-grid">
+        <div class="upload-box">
+          <h2 id="upload-heading"></h2>
+          <div class="actions">
+            <input id="file" type="file" accept=".eml">
+            <button id="analyze" type="button" disabled></button>
+          </div>
+          <small id="limit"></small>
+        </div>
+
+        <div class="sample-box">
+          <h2 id="sample-heading"></h2>
+          <p><small id="sample-hint"></small></p>
+          <div id="sample-buttons" class="actions" role="group" aria-labelledby="sample-heading"></div>
+        </div>
+      </div>
+
+      <div class="source-bar" id="source-bar">
+        <strong id="selected-label"></strong>
+        <span id="selected-name"></span>
+      </div>
+    </div>
+
+    <p id="status" class="status-msg no-print" role="status" aria-live="polite"></p>
+
+    <div id="report-toolbar" class="toolbar no-print" hidden>
+      <button id="download" type="button"></button>
+      <span id="print-hint" class="toolbar-hint"></span>
+    </div>
+
+    <div id="results"></div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const MAX_BYTES = 25 * 1024 * 1024;
+    const SAMPLES = /*SAMPLES_JSON*/;
+
+    const I18N = {
+      en: {
+        brand: "◈   EMAIL TRIAGE · LOCAL OFFLINE (127.0.0.1)",
+        pageTitle: "Phishing Email Analyzer — Local Triage",
+        reportTitlePrefix: "Triage Report",
+        title: "Offline Phishing Email Triage",
+        intro: "Inspect .eml messages locally on 127.0.0.1 and review the transparent evidence behind every risk point.",
+        uploadHeading: "Upload an .eml file",
+        analyzeBtn: "Analyze uploaded email",
+        limit: "Accepted format: RFC 5322 .eml files · up to 25 MiB · 0 external network requests",
+        sampleHeading: "Try a sample",
+        sampleHint: "Run the exact same analysis pipeline on a bundled synthetic email from samples/:",
+        selectedLabel: "Selected email:",
+        noneSelected: "None selected yet — choose an .eml file or click a synthetic sample above.",
+        uploadedTag: "Uploaded file",
+        sampleTag: "Synthetic sample",
+        printBtn: "Print / Save as PDF",
+        printHint: "Choose \"Save as PDF\" in the browser print dialog (A4 report-only layout).",
+        analyzingPrefix: "Analyzing",
+        errors: {
+          choose_first: "Select an .eml file before clicking Analyze.",
+          empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty RFC 5322 .eml file.",
+          oversized_file: "The selected file exceeds the 25 MiB limit. Choose an .eml file up to 25 MiB.",
+          invalid_extension: "Unsupported file extension. Choose an email file ending with .eml.",
+          invalid_eml: "Invalid email format: file is not a valid RFC 5322 .eml message (binary file or missing email headers).",
+          invalid_sample: "Unknown sample ID. Select one of the allowlisted synthetic samples.",
+          server_error: "Unable to complete local analysis. Verify the local server is running on 127.0.0.1."
+        },
+        fileAria: "Choose an .eml email file"
+      },
+      ar: {
+        brand: "◈   فرز البريد التصيّدي · محلي دون اتصال (127.0.0.1)",
+        pageTitle: "محلل البريد التصيّدي — فرز محلي",
+        reportTitlePrefix: "تقرير فرز البريد",
+        title: "تحليل وفرز البريد التصيّدي دون اتصال",
+        intro: "افحص رسائل البريد بصيغة ‎.eml‎ محليًا على 127.0.0.1 وراجع الأدلة التفصيلية وراء كل نقطة خطورة.",
+        uploadHeading: "رفع ملف بريد ‎.eml‎",
+        analyzeBtn: "تحليل الملف المرفوع",
+        limit: "الصيغة المقبولة: ملفات RFC 5322 ‎.eml‎ · حتى 25 ميبيبايت · صفر اتصالات خارجية",
+        sampleHeading: "جرّب عينة جاهزة",
+        sampleHint: "شغّل مسار التحليل ذاته على إحدى الرسائل الاصطناعية المضمّنة في مجلد samples/:",
+        selectedLabel: "الرسالة المحددة:",
+        noneSelected: "لم يتم اختيار رسالة بعد — اختر ملف ‎.eml‎ أو انقر على إحدى العينات التجريبية أعلاه.",
+        uploadedTag: "ملف مرفوع",
+        sampleTag: "عينة تجريبية",
+        printBtn: "طباعة التقرير / حفظ كملف PDF",
+        printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (تخطيط A4 للتقرير فقط).",
+        analyzingPrefix: "جارٍ تحليل",
+        errors: {
+          choose_first: "اختر ملف ‎.eml‎ أولًا قبل النقر على زر التحليل.",
+          empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف بريد إلكتروني صالح بصيغة ‎.eml‎.",
+          oversized_file: "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ لا يتجاوز 25 ميبيبايت.",
+          invalid_extension: "امتداد الملف غير مدعوم. يرجى اختيار ملف رسالة بريد إلكتروني ينتهي بالامتداد ‎.eml‎.",
+          invalid_eml: "تنسيق الملف غير صالح: الملف ليس رسالة بريد إلكتروني صالحة وفق معيار RFC 5322 (محتوى ثنائي أو ترويسات بريد مفقودة).",
+          invalid_sample: "معرّف العينة غير صالح. يرجى اختيار إحدى العينات التجريبية المعتمدة.",
+          server_error: "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
+        },
+        fileAria: "اختر ملف بريد إلكتروني بصيغة EML"
+      }
+    };
+
+    const state = {
+      busy: false,
+      activeSource: null,     // { kind: "upload" | "sample", filename: string, sampleId?: string }
+      reportData: null,       // { filename, html: { en, ar }, ... }
+      errorCode: null,        // key in I18N[lang].errors
+      serverErrorMsg: null    // { en, ar } from server JSON if present
+    };
+
+    function currentLang() {
+      return $("lang").value === "ar" ? "ar" : "en";
+    }
+
+    function setControlsBusy(busy) {
+      state.busy = busy;
+      $("file").disabled = busy;
+      $("lang").disabled = busy;
+      $("download").disabled = busy;
+      const hasFile = $("file").files && $("file").files.length > 0;
+      $("analyze").disabled = busy || !hasFile;
+      document.querySelectorAll("button.sample-btn").forEach(btn => {
+        btn.disabled = busy;
+      });
+    }
+
+    function renderSampleButtons() {
+      const l = currentLang();
+      const container = $("sample-buttons");
+      container.replaceChildren();
+      SAMPLES.forEach(item => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sample-btn";
+        btn.dataset.sampleId = item.id;
+        if (state.activeSource && state.activeSource.kind === "sample" && state.activeSource.sampleId === item.id) {
+          btn.classList.add("active");
+        }
+        const labelSpan = document.createElement("span");
+        labelSpan.textContent = l === "ar" ? item.label_ar : item.label_en;
+        const codeEl = document.createElement("code");
+        codeEl.className = "ltr";
+        codeEl.dir = "ltr";
+        codeEl.textContent = item.filename;
+        btn.append(labelSpan, codeEl);
+        btn.disabled = state.busy;
+        btn.onclick = () => runSample(item.id, item.filename);
+        container.appendChild(btn);
+      });
+    }
+
+    function renderSelectedSource() {
+      const l = currentLang();
+      const t = I18N[l];
+      $("selected-label").textContent = t.selectedLabel;
+      const target = $("selected-name");
+      target.replaceChildren();
+      if (!state.activeSource) {
+        target.textContent = t.noneSelected;
+        return;
+      }
+      const codeEl = document.createElement("code");
+      codeEl.className = "ltr";
+      codeEl.dir = "ltr";
+      codeEl.textContent = state.activeSource.filename;
+      const tag = document.createElement("small");
+      tag.textContent = " (" + (state.activeSource.kind === "sample" ? t.sampleTag : t.uploadedTag) + ")";
+      target.append(codeEl, tag);
+    }
+
+    function renderStatus(progressName) {
+      const l = currentLang();
+      const t = I18N[l];
+      const el = $("status");
+      el.className = "status-msg no-print";
+      el.replaceChildren();
+      if (progressName) {
+        el.classList.add("status-progress");
+        const prefix = document.createTextNode(t.analyzingPrefix + " ");
+        const codeEl = document.createElement("code");
+        codeEl.className = "ltr";
+        codeEl.dir = "ltr";
+        codeEl.textContent = progressName;
+        const dots = document.createTextNode("…");
+        el.append(prefix, codeEl, dots);
+        return;
+      }
+      if (state.errorCode) {
+        el.classList.add("status-error");
+        const msg = (state.serverErrorMsg && state.serverErrorMsg[l]) || t.errors[state.errorCode] || t.errors.server_error;
+        el.textContent = msg;
+      }
+    }
+
+    function renderReportView() {
+      const l = currentLang();
+      const t = I18N[l];
+      if (!state.reportData) {
+        $("results").replaceChildren();
+        $("report-toolbar").hidden = true;
+        document.title = t.pageTitle;
+        return;
+      }
+      $("results").innerHTML = state.reportData.html[l];
+      $("report-toolbar").hidden = false;
+      const stem = state.reportData.filename.replace(/\.eml$/i, "");
+      document.title = `${t.reportTitlePrefix} - ${stem} (${l.toUpperCase()})`;
+    }
+
+    function applyLanguage() {
+      const l = currentLang();
+      const t = I18N[l];
+      document.documentElement.lang = l;
+      document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+      $("brand").textContent = t.brand;
+      $("title").textContent = t.title;
+      $("intro").textContent = t.intro;
+      $("upload-heading").textContent = t.uploadHeading;
+      $("analyze").textContent = t.analyzeBtn;
+      $("limit").textContent = t.limit;
+      $("sample-heading").textContent = t.sampleHeading;
+      $("sample-hint").textContent = t.sampleHint;
+      $("download").textContent = t.printBtn;
+      $("print-hint").textContent = t.printHint;
+      $("file").setAttribute("aria-label", t.fileAria);
+
+      renderSampleButtons();
+      renderSelectedSource();
+      renderStatus(null);
+      renderReportView();
+      const hasFile = $("file").files && $("file").files.length > 0;
+      $("analyze").disabled = state.busy || !hasFile;
+    }
+
+    async function executeAnalysisRequest(url, options, activeSource) {
+      state.activeSource = activeSource;
+      state.errorCode = null;
+      state.serverErrorMsg = null;
+      renderSampleButtons();
+      renderSelectedSource();
+      setControlsBusy(true);
+      renderStatus(activeSource.filename);
+
+      try {
+        const resp = await fetch(url, options);
+        let payload = null;
+        try {
+          payload = await resp.json();
+        } catch (_jsonErr) {
+          payload = null;
+        }
+
+        if (!resp.ok || !payload || !payload.ok) {
+          state.reportData = null;
+          state.errorCode = (payload && payload.error_code) || (resp.status === 413 ? "oversized_file" : resp.status === 400 ? "invalid_eml" : "server_error");
+          state.serverErrorMsg = (payload && payload.message) || null;
+          renderReportView();
+          renderStatus(null);
+          return;
+        }
+
+        state.reportData = payload;
+        state.errorCode = null;
+        state.serverErrorMsg = null;
+        renderStatus(null);
+        renderReportView();
+      } catch (_netErr) {
+        state.reportData = null;
+        state.errorCode = "server_error";
+        state.serverErrorMsg = null;
+        renderReportView();
+        renderStatus(null);
+      } finally {
+        setControlsBusy(false);
+      }
+    }
+
+    async function runUploadedFile() {
+      const file = $("file").files && $("file").files[0];
+      if (!file) {
+        state.errorCode = "choose_first";
+        state.serverErrorMsg = null;
+        renderStatus(null);
+        return;
+      }
+      state.activeSource = { kind: "upload", filename: file.name };
+      renderSampleButtons();
+      renderSelectedSource();
+
+      if (!file.name.toLowerCase().endsWith(".eml")) {
+        state.reportData = null;
+        state.errorCode = "invalid_extension";
+        state.serverErrorMsg = null;
+        renderReportView();
+        renderStatus(null);
+        return;
+      }
+      if (file.size === 0) {
+        state.reportData = null;
+        state.errorCode = "empty_file";
+        state.serverErrorMsg = null;
+        renderReportView();
+        renderStatus(null);
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        state.reportData = null;
+        state.errorCode = "oversized_file";
+        state.serverErrorMsg = null;
+        renderReportView();
+        renderStatus(null);
+        return;
+      }
+
+      const l = currentLang();
+      await executeAnalysisRequest(
+        "/analyze?lang=" + encodeURIComponent(l),
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "message/rfc822",
+            "Accept": "application/json",
+            "X-Filename": encodeURIComponent(file.name)
+          },
+          body: file
+        },
+        { kind: "upload", filename: file.name }
+      );
+    }
+
+    async function runSample(sampleId, filename) {
+      $("file").value = "";
+      $("analyze").disabled = true;
+      const l = currentLang();
+      await executeAnalysisRequest(
+        "/analyze?sample=" + encodeURIComponent(sampleId) + "&lang=" + encodeURIComponent(l),
+        {
+          method: "POST",
+          headers: { "Accept": "application/json" }
+        },
+        { kind: "sample", sampleId, filename }
+      );
+    }
+
+    $("file").onchange = () => {
+      const file = $("file").files && $("file").files[0];
+      state.errorCode = null;
+      state.serverErrorMsg = null;
+      if (file) {
+        state.activeSource = { kind: "upload", filename: file.name };
+        $("analyze").disabled = false;
+      } else {
+        if (state.activeSource && state.activeSource.kind === "upload") {
+          state.activeSource = null;
+        }
+        $("analyze").disabled = true;
+      }
+      renderSampleButtons();
+      renderSelectedSource();
+      renderStatus(null);
+    };
+
+    $("analyze").onclick = () => runUploadedFile();
+    $("lang").onchange = () => applyLanguage();
+    $("download").onclick = () => window.print();
+
+    applyLanguage();
+  </script>
+</body>
+</html>

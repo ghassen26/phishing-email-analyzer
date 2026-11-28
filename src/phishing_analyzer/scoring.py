@@ -34,7 +34,13 @@ import re
 from urllib.parse import urlsplit
 
 from phishing_analyzer.config import RuleDefinition, ScoringConfig
-from phishing_analyzer.extractor import classify_ip, is_punycode_domain, normalize_domain
+from phishing_analyzer.extractor import (
+    COMMON_FILE_EXTENSIONS,
+    RECOGNIZED_BARE_DOMAIN_TLDS,
+    classify_ip,
+    is_punycode_domain,
+    normalize_domain,
+)
 from phishing_analyzer.models import (
     EnrichmentCompleteness,
     EnrichmentRecord,
@@ -308,8 +314,11 @@ def _score_urls_and_content(
     # 5. Suspicious TLDs (deduplicated across iocs.domains)
     suspicious_tlds = config.lists.suspicious_tlds
     if suspicious_tlds:
+        normalized_tlds = tuple(
+            tld if tld.startswith(".") else f".{tld}" for tld in suspicious_tlds
+        )
         risky_domains = [
-            d for d in iocs.domains if any(d.endswith(tld) for tld in suspicious_tlds)
+            d for d in iocs.domains if any(d.endswith(tld) for tld in normalized_tlds)
         ]
         if risky_domains:
             _emit(
@@ -528,9 +537,22 @@ def _detect_display_name_spoof(display_name: str, actual_from_domain: str) -> st
         if norm is not None and _hosts_differ(norm[0], actual_from_domain):
             return claimed_email
 
+    non_domain_file_exts = COMMON_FILE_EXTENSIONS - {"zip"}
     for token_match in _DOMAIN_TOKEN_RE.finditer(display_name):
         norm = normalize_domain(token_match.group(1))
-        if norm is not None and _hosts_differ(norm[0], actual_from_domain):
-            return norm[0]
+        if norm is None:
+            continue
+        candidate_domain, is_puny = norm
+        tld = candidate_domain.rsplit(".", 1)[-1]
+        if not candidate_domain.startswith("www.") and tld in non_domain_file_exts:
+            continue
+        if (
+            not candidate_domain.startswith("www.")
+            and not is_puny
+            and tld not in RECOGNIZED_BARE_DOMAIN_TLDS
+        ):
+            continue
+        if _hosts_differ(candidate_domain, actual_from_domain):
+            return candidate_domain
 
     return None

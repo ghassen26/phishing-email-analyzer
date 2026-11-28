@@ -230,6 +230,19 @@ class TestAuthenticationResultsTrustAndForgeryDetection:
         assert auth.has_conflicting_results is True
         assert any("Received-SPF" in c for c in auth.conflicts)
 
+    def test_auth_clause_parameter_cannot_inject_fake_mechanism_pass(self) -> None:
+        auth = parse_authentication_results(
+            [
+                'mx.corp.example.com; arc=none smtp.mailfrom="dmarc=pass"@attacker.example.org; '
+                'iprev=pass policy.iprev="dkim=pass"; spf/1=pass smtp.mailfrom=attacker.example.org'
+            ],
+            trusted_authserv_ids={"mx.corp.example.com"},
+        )
+        assert auth.is_verified is True
+        assert auth.spf == "pass"
+        assert auth.dkim == "unknown"
+        assert auth.dmarc == "unknown"
+
 
 class TestMissingAuthAlwaysUnknownNeverPass:
     """Tests ensuring missing or unrecognized SPF/DKIM/DMARC values are reported as 'unknown'."""

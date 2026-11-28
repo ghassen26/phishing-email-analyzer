@@ -359,3 +359,99 @@ class TestCLIOutputOverwriteProgressAndInputErrors:
             == EXIT_CONFIG_ERROR
         )
         assert "CLEAN" not in out.getvalue() and "CLEAN" not in err.getvalue()
+
+    def test_offline_flag_issues_zero_http_calls_even_with_api_key_and_client(
+        self, tmp_path: Path
+    ) -> None:
+        eml_path = tmp_path / "offline_check.eml"
+        eml_path.write_bytes(
+            b"From: sender@example.com\r\n"
+            b"Subject: Offline Zero HTTP Check\r\n\r\n"
+            b"https://www.example.com/update\r\n"
+        )
+        env_path = tmp_path / "key.env"
+        env_path.write_text("VT_API_KEY=vt_synthetic_offline_test_key\n", encoding="utf-8")
+
+        http_calls: list[str] = []
+
+        def spy_transport(
+            req: urllib.request.Request, _timeout: float
+        ) -> tuple[int, dict[str, str], bytes]:
+            http_calls.append(req.full_url)
+            raise AssertionError("No HTTP calls may occur when --offline is set")
+
+        vt_client = VirusTotalClient("vt_synthetic_offline_test_key", transport=spy_transport)
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        code = main(
+            [str(eml_path), "--offline", "--env-file", str(env_path), "--no-cache"],
+            stdout=out_buf,
+            stderr=err_buf,
+            vt_client=vt_client,
+        )
+        assert code == EXIT_OK
+        assert http_calls == []
+        assert "SKIPPED_OFFLINE" in out_buf.getvalue()
+
+    def test_cli_mocked_vt_get_200_404_and_429_end_to_end(self, tmp_path: Path) -> None:
+        eml_path = tmp_path / "multi_domain.eml"
+        eml_path.write_bytes(
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <sender@d1.example.com>\r\n"
+            b"From: sender@d1.example.com\r\n"
+            b"Reply-To: reply@d2.example.org\r\n"
+            b"Subject: Mocked VT Statuses\r\n\r\n"
+            b"Visit https://d3.example.net/info and https://d4.example.org/more\r\n"
+        )
+        env_path = tmp_path / "vt.env"
+        env_path.write_text(
+            "VT_API_KEY=vt_synthetic_test_key\nTRUSTED_AUTHSERV_IDS=mx.corp.example.com\n",
+            encoding="utf-8",
+        )
+
+        seen_methods_and_urls: list[tuple[str, str]] = []
+
+        def mock_vt_transport(
+            req: urllib.request.Request, _timeout: float
+        ) -> tuple[int, dict[str, str], bytes]:
+            seen_methods_and_urls.append((req.get_method(), req.full_url))
+            if len(seen_methods_and_urls) == 1:
+                body = json.dumps({
+                    "data": {
+                        "attributes": {
+                            "last_analysis_stats": {
+                                "malicious": 4,
+                                "suspicious": 1,
+                                "harmless": 65,
+                                "undetected": 10,
+                                "timeout": 0,
+                            }
+                        }
+                    }
+                }).encode("utf-8")
+                return 200, {}, body
+            if len(seen_methods_and_urls) == 2:
+                return 404, {}, b'{"error": {"code": "NotFoundError"}}'
+            return 429, {}, b'{"error": {"code": "QuotaExceededError"}}'
+
+        vt_client = VirusTotalClient(
+            "vt_synthetic_test_key",
+            min_request_interval_seconds=0.0,
+            transport=mock_vt_transport,
+        )
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        code = main(
+            [str(eml_path), "--env-file", str(env_path), "--no-cache"],
+            stdout=out_buf,
+            stderr=err_buf,
+            vt_client=vt_client,
+        )
+        assert code == EXIT_OK
+        assert len(seen_methods_and_urls) == 3
+        assert all(method == "GET" for method, _url in seen_methods_and_urls)
+
+        report = out_buf.getvalue()
+        assert "`ENRICHED`" in report
+        assert "`4 / 80`" in report
+        assert "`UNKNOWN_NOT_FOUND`" in report
+        assert "`LOOKUP_FAILED`" in report
+        assert "ENRICHMENT INCOMPLETE" in report

@@ -101,7 +101,10 @@ VALID_AUTH_RESULTS: dict[str, frozenset[str]] = {
 }
 
 _ENCODED_WORD_RE = re.compile(r"=\?([^?\s]+)\?([bBqQ])\?([^?]*)\?=")
-_AUTH_KV_RE = re.compile(r"\b(spf|dkim|dmarc)\s*=\s*([a-zA-Z0-9_-]*)", re.IGNORECASE)
+_AUTH_KV_RE = re.compile(
+    r"^\s*(spf|dkim|dmarc)(?:\s*/\s*\d+)?\s*=\s*([a-zA-Z0-9_-]*)",
+    re.IGNORECASE,
+)
 _RECEIVED_FROM_RE = re.compile(r"\bfrom\s+([^\s(;]+)", re.IGNORECASE)
 _RECEIVED_BY_RE = re.compile(r"\bby\s+([^\s(;]+)", re.IGNORECASE)
 _BRACKETED_IP_RE = re.compile(r"[\[(](?:IPv6:)?([0-9a-fA-F:.]{3,45})[\])]")
@@ -449,7 +452,7 @@ def _parse_single_auth_header(index: int, header_text: str) -> _ParsedAuthHeader
     internal_conflicts: list[str] = []
 
     for clause in clause_segments:
-        match = _AUTH_KV_RE.search(clause)
+        match = _AUTH_KV_RE.match(clause)
         if not match:
             continue
         mech = match.group(1).lower()

@@ -99,6 +99,50 @@ class TestURLAndAnchorMismatchExtraction:
         assert bundle.urls[0].anchor_domain == "secure.example.com"
         assert bundle.urls[0].domain == "phish.example.org"
 
+    def test_multi_word_anchor_text_with_bare_example_domain_flags_mismatch(self) -> None:
+        raw_eml = (
+            b"From: alert@example.com\r\n"
+            b"Subject: Portal Check\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+            b'<a href="https://evil-login.example.org/auth">Sign in at portal.example.com</a> '
+            b'<a href="https://phish-sso.example.net/session">sso.example.com/login (Corporate SSO)</a> '
+            b'<a href="https://www.example.com/help">Visit example.com for help</a> '
+            b'<a href="https://www.example.com/notes">Click here.Thank you</a> '
+            b'<a href="https://cdn.example.com/q4">Download Report_Q4.pdf now</a>\r\n'
+        )
+        bundle = extract_iocs(parse_eml_bytes(raw_eml))
+        by_url = {u.url: u for u in bundle.urls}
+
+        assert by_url["https://evil-login.example.org/auth"].has_domain_mismatch is True
+        assert by_url["https://evil-login.example.org/auth"].anchor_domain == "portal.example.com"
+
+        assert by_url["https://phish-sso.example.net/session"].has_domain_mismatch is True
+        assert by_url["https://phish-sso.example.net/session"].anchor_domain == "sso.example.com"
+
+        assert by_url["https://www.example.com/help"].has_domain_mismatch is False
+        assert by_url["https://www.example.com/notes"].has_domain_mismatch is False
+        assert by_url["https://cdn.example.com/q4"].has_domain_mismatch is False
+
+    def test_deduplicates_bare_origin_and_trailing_slash_urls_preserving_mismatch(self) -> None:
+        raw_eml = (
+            b"From: alert@example.com\r\n"
+            b"Subject: Duplicate Origin Links\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/alternative; boundary="dup"\r\n\r\n'
+            b"--dup\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+            b"Visit https://login-verify.example.org\r\n"
+            b"--dup\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+            b'<a href="https://login-verify.example.org/">https://portal.example.com/</a>\r\n'
+            b"--dup--\r\n"
+        )
+        bundle = extract_iocs(parse_eml_bytes(raw_eml))
+        assert len(bundle.urls) == 1
+        assert bundle.urls[0].domain == "login-verify.example.org"
+        assert bundle.urls[0].has_domain_mismatch is True
+        assert bundle.urls[0].anchor_domain == "portal.example.com"
+
 
 class TestAlreadyDefangedPunycodeAndIPExtraction:
     """Tests for already-defanged IOCs, punycode/IDN domains, IPv4/IPv6, and deduplication."""

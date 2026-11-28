@@ -20,3 +20,6 @@ build/
 *.sqlite
 *.sqlite3
 .vt_cache*
+
+# Local demo outputs & recordings
+demo/

@@ -14,6 +14,7 @@ Safety Guarantees
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import ipaddress
 import re
@@ -28,16 +29,45 @@ from phishing_analyzer.models import (
     ParsedEmail,
     RawAttachment,
 )
+from phishing_analyzer.qr import (
+    MAX_QR_IMAGES_PER_EMAIL,
+    MAX_QR_IMAGE_BYTES,
+    decode_qr_png_bytes,
+)
 
 SUPPORTED_URL_SCHEMES = frozenset({"http", "https", "ftp"})
 
-# Common file extensions excluded when checking whether bare (scheme-less) anchor text is a domain
-_COMMON_FILE_EXTENSIONS = frozenset({
+# Common file extensions excluded when checking whether bare (scheme-less) text is a domain
+COMMON_FILE_EXTENSIONS = frozenset({
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "rtf",
     "png", "jpg", "jpeg", "gif", "bmp", "svg", "webp", "ico",
     "zip", "rar", "7z", "tar", "gz", "iso", "img",
-    "exe", "dll", "msi", "bat", "cmd", "ps1", "vbs", "js", "hta", "lnk",
-    "html", "htm", "xml", "json", "eml", "msg",
+    "exe", "dll", "msi", "scr", "bat", "cmd", "ps1", "vbs", "vbe",
+    "js", "jse", "wsf", "hta", "lnk", "pif", "jar",
+    "docm", "xlsm", "pptm", "dotm", "xltm",
+    "html", "htm", "shtml", "xml", "json", "eml", "msg",
+})
+_COMMON_FILE_EXTENSIONS = COMMON_FILE_EXTENSIONS
+
+# Recognized TLDs used when scanning multi-word text (anchor labels or display names) for bare
+# domains so prose punctuation typos (e.g. `Click here.Thank you` or `St.Louis`) do not false-positive
+RECOGNIZED_BARE_DOMAIN_TLDS = frozenset({
+    "example", "test", "invalid", "localhost", "local", "internal", "corp", "lan", "home", "arpa",
+    "com", "org", "net", "edu", "gov", "mil", "int", "info", "biz", "name", "pro", "coop", "aero",
+    "io", "ai", "co", "me", "tv", "cc", "ws", "bz", "nu", "to", "sh", "gg", "ly", "gl", "fm", "am",
+    "im", "vc", "la", "app", "dev", "page", "web", "cloud", "tech", "online", "site", "website",
+    "space", "store", "shop", "link", "click", "live", "news", "blog", "email", "mail", "support",
+    "help", "center", "services", "solutions", "systems", "network", "digital", "media", "group",
+    "company", "team", "agency", "consulting", "partners", "ventures", "capital", "finance",
+    "financial", "bank", "pay", "money", "credit", "accountant", "tax", "legal", "law", "security",
+    "secure", "trust", "verify", "login", "auth", "portal", "host", "hosting", "domains", "one",
+    "work", "top", "xyz", "club", "vip", "icu", "cyou", "cfd", "sbs", "rest", "bar", "buzz",
+    "monster", "quest", "uno", "pw", "gq", "tk", "ml", "cf", "ga", "zip", "mov",
+    "us", "uk", "ca", "au", "nz", "ie", "de", "fr", "nl", "be", "lu", "ch", "at", "it", "es", "pt",
+    "se", "no", "dk", "fi", "is", "pl", "cz", "sk", "hu", "ro", "bg", "gr", "hr", "si", "ee", "lv",
+    "lt", "ua", "ru", "by", "tr", "il", "ae", "sa", "qa", "kw", "eg", "za", "ng", "ke", "ma", "in",
+    "pk", "bd", "lk", "sg", "my", "id", "ph", "th", "vn", "jp", "kr", "cn", "hk", "tw", "mo", "br",
+    "ar", "cl", "pe", "uy", "ve", "mx", "cr", "pa",
 })
 
 _RFC1918_NETWORKS = (
@@ -99,15 +129,16 @@ def extract_iocs(parsed_email: ParsedEmail) -> IOCBundle:
             ip_map.setdefault(parsed_ip.ip, parsed_ip)
 
     def _add_link(link: ExtractedLink) -> None:
-        existing = url_map.get(link.url)
+        dedup_key = _canonical_url_key(link.url)
+        existing = url_map.get(dedup_key)
         if existing is None:
-            url_map[link.url] = link
+            url_map[dedup_key] = link
         else:
-            # Prefer HTML context (especially domain-mismatch evidence) over plain-text duplicates
+            # Prefer HTML/QR context (especially domain-mismatch evidence) over plain-text duplicates
             if link.has_domain_mismatch and not existing.has_domain_mismatch:
-                url_map[link.url] = link
-            elif existing.source == "plain" and link.source == "html":
-                url_map[link.url] = link
+                url_map[dedup_key] = link
+            elif existing.source == "plain" and link.source != "plain":
+                url_map[dedup_key] = link
 
         # Classify URL host into either IP list or Domain list
         if classify_ip(link.domain, source="url") is not None:
@@ -146,7 +177,25 @@ def extract_iocs(parsed_email: ParsedEmail) -> IOCBundle:
         for body_ip in extract_ips_from_text(parsed_email.plain_body, source="body"):
             ip_map.setdefault(body_ip.ip, body_ip)
 
-    # 5. Attachment metadata & in-memory SHA-256 digests
+    # 5. Passive local QR code URL extraction from PNG attachments / inline CID images
+    qr_images_checked = 0
+    for att in parsed_email.attachments:
+        if qr_images_checked >= MAX_QR_IMAGES_PER_EMAIL:
+            break
+        is_png = (
+            att.content_type == "image/png"
+            or att.filename.lower().endswith(".png")
+            or att.payload.startswith(b"\x89PNG\r\n\x1a\n")
+        )
+        if not is_png:
+            continue
+        qr_images_checked += 1
+        qr_source = f"qr:{att.filename}"
+        for qr_text in decode_qr_png_bytes(att.payload):
+            for qr_link in extract_urls_from_text(qr_text, source=qr_source):
+                _add_link(qr_link)
+
+    # 6. Attachment metadata & in-memory SHA-256 digests
     attachment_iocs = _extract_attachment_iocs(parsed_email.attachments)
 
     return IOCBundle(
@@ -339,6 +388,7 @@ class _HTMLIOCParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.raw_links: list[tuple[str, str | None]] = []
+        self.inline_png_data_uris: list[bytes] = []
         self.visible_chunks: list[str] = []
         self._active_anchor_href: str | None = None
         self._active_anchor_text: list[str] = []
@@ -364,7 +414,23 @@ class _HTMLIOCParser(HTMLParser):
         elif tag_lower == "form" and attr_map.get("action"):
             self.raw_links.append((attr_map["action"] or "", None))
         elif tag_lower in {"iframe", "img"} and attr_map.get("src"):
-            self.raw_links.append((attr_map["src"] or "", None))
+            raw_src = attr_map["src"] or ""
+            if (
+                tag_lower == "img"
+                and len(self.inline_png_data_uris) < MAX_QR_IMAGES_PER_EMAIL
+                and raw_src.lstrip().lower().startswith("data:image/png;base64,")
+            ):
+                b64_payload = raw_src.lstrip().split(",", 1)[1].strip()
+                max_b64_chars = (MAX_QR_IMAGE_BYTES * 4 // 3) + 128
+                if 0 < len(b64_payload) <= max_b64_chars:
+                    try:
+                        decoded_png = base64.b64decode(b64_payload, validate=False)
+                        if len(decoded_png) <= MAX_QR_IMAGE_BYTES:
+                            self.inline_png_data_uris.append(decoded_png)
+                    except Exception:
+                        pass
+            else:
+                self.raw_links.append((raw_src, None))
 
     def handle_endtag(self, tag: str) -> None:
         tag_lower = tag.lower()
@@ -411,6 +477,10 @@ def _extract_from_html(html_body: str) -> tuple[list[ExtractedLink], str]:
         link = _build_extracted_link(refanged_href, anchor_text=anchor_text, source="html")
         if link is not None:
             links.append(link)
+
+    for png_bytes in parser.inline_png_data_uris:
+        for qr_text in decode_qr_png_bytes(png_bytes):
+            links.extend(extract_urls_from_text(qr_text, source="qr:inline-data-uri"))
 
     visible_text = " ".join(parser.visible_chunks)
     return links, visible_text
@@ -521,26 +591,65 @@ def _extract_claimed_domain_from_anchor_text(anchor_text: str) -> str | None:
             if dom is not None:
                 return dom[0]
 
-    # Case 2: Visible text is a bare domain or `domain/path` (single token, not an email or file)
-    trimmed = refanged.strip("<>()[]\"'.,;:!? ")
-    if not trimmed or " " in trimmed or "\t" in trimmed or "@" in trimmed:
-        return None
+    # Case 2: Visible text contains a bare domain or `domain/path` token (single- or multi-word),
+    # skipping email addresses (`@`) and bare document/code filenames (`Q4_Statement.pdf`).
+    raw_tokens = refanged.split()
+    is_multi_word = len(raw_tokens) > 1
+    for raw_token in raw_tokens:
+        trimmed = raw_token.strip("<>()[]{}'\".,;:!?")
+        if not trimmed or "@" in trimmed:
+            continue
 
-    has_path = "/" in trimmed
-    host_part = trimmed.split("/", 1)[0].split("?", 1)[0]
-    host_only = host_part.split(":", 1)[0]
+        first_path_seg = trimmed.split("/", 1)[0]
+        if ":" in first_path_seg:
+            _host_cand, _, port_cand = first_path_seg.partition(":")
+            if not port_cand.isdigit():
+                continue
 
-    dom = normalize_domain(host_only)
-    if dom is None:
-        return None
+        has_path = "/" in trimmed
+        host_part = first_path_seg.split("?", 1)[0].split("#", 1)[0]
+        host_only = host_part.split(":", 1)[0]
 
-    domain_name = dom[0]
-    tld = domain_name.rsplit(".", 1)[-1]
-    # Avoid treating bare document names like `Q4_Statement.pdf` as claimed domains
-    if not has_path and not domain_name.startswith("www.") and tld in _COMMON_FILE_EXTENSIONS:
-        return None
+        dom = normalize_domain(host_only)
+        if dom is None:
+            continue
 
-    return domain_name
+        domain_name, is_puny = dom
+        tld = domain_name.rsplit(".", 1)[-1]
+        # Avoid treating bare document names like `Q4_Statement.pdf` as claimed domains
+        if not has_path and not domain_name.startswith("www.") and tld in _COMMON_FILE_EXTENSIONS:
+            continue
+        # In multi-word prose, require a recognized TLD (unless explicit path, `www.`, or punycode)
+        if (
+            is_multi_word
+            and not has_path
+            and not domain_name.startswith("www.")
+            and not is_puny
+            and tld not in RECOGNIZED_BARE_DOMAIN_TLDS
+        ):
+            continue
+
+        return domain_name
+
+    return None
+
+
+def _canonical_url_key(url: str) -> str:
+    """Build a canonical deduplication key treating bare origins and `/` paths identically."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+    canonical_path = parts.path if parts.path else "/"
+    return urlunsplit(
+        SplitResult(
+            scheme=parts.scheme,
+            netloc=parts.netloc,
+            path=canonical_path,
+            query=parts.query,
+            fragment=parts.fragment,
+        )
+    )
 
 
 def _domains_mismatch(claimed_domain: str, actual_domain: str) -> bool:

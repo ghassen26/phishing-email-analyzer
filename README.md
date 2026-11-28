@@ -21,9 +21,9 @@ Manual phishing email triage is repetitive and error-prone:
    - Extracts `From`, `Reply-To`, `Return-Path`, `Subject`, `Date`, `Message-ID`, and hop-by-hop `Received` chains (IPv4 & IPv6).
    - **Forgery-aware `Authentication-Results` evaluation**: Marks results `"unverified"` unless matched against a configured `trusted_authserv_ids` allowlist, flags conflicting headers, strips RFC 5322 comment injection, and reports missing SPF/DKIM/DMARC checks as `"unknown"` (never `"pass"`).
    - Handles missing/duplicate `From` headers, RFC 2047 encoded subjects, invalid charsets, and deeply nested `multipart/*` structures (recording explicit anomalies if MIME bounds or attachment path-traversal stripping occur).
-2. **Passive IOC Extraction & Defanging (`extractor.py`)**
-   - Extracts URLs (plain text + HTML), domains, IPv4/IPv6 addresses, and in-memory attachment SHA-256 digests without touching disk or opening network sockets.
-   - Flags **HTML visible-text vs. `href` domain mismatches**, normalizes Unicode IDN homographs to ASCII punycode (`xn--`), refangs already-defanged inputs for deduplication, and idempotently defangs all IOCs (`hxxps://`, `[.]`, `[:]`, `[@]`).
+2. **Passive IOC Extraction, QR Decoding & Defanging (`extractor.py`, `qr.py`)**
+   - Extracts URLs (plain text, HTML, and bounded offline PNG QR codes / inline `data:image/png` QR images), domains, IPv4/IPv6 addresses, and in-memory attachment SHA-256 digests without touching disk or opening network sockets.
+   - Flags **HTML visible-text vs. `href` domain mismatches** (including bare domains inside multi-word anchor text), normalizes Unicode IDN homographs to ASCII punycode (`xn--`), refangs already-defanged inputs for deduplication, and idempotently defangs all IOCs (`hxxps://`, `[.]`, `[:]`, `[@]`).
 3. **Privacy-Safe VirusTotal API v3 Enrichment (`enrichment.py`)**
    - Issues passive `GET` lookups only (`/files/{sha256}`, `/urls/{id}`, `/domains/{domain}`, `/ip_addresses/{ip}`)—never uploads files, emails, or new URLs.
    - Respects free-tier limits (`4 requests/minute` spacing + `500 requests/day` SQLite quota tracking), halts live calls on `HTTP 429`, and caches **only** `HTTP 200` results with TTL expiry.
@@ -33,6 +33,8 @@ Manual phishing email triage is repetitive and error-prone:
    - Attaches prominent qualifiers next to the verdict whenever enrichment is skipped/incomplete or MIME content was truncated.
 5. **Injection-Resistant Markdown Triage Reports (`report.py`)**
    - Escapes untrusted email fields against Markdown, HTML (`<script>`, `<img>`, `<svg>`), image-beacon, and table-pipe injection, while defanging IOCs across headers, tables, rule evidence, and error details.
+6. **Bilingual Offline Web Workbench (`platform_local.py` + `platform.html`)**
+   - Runs locally on `http://127.0.0.1:8765` with zero external network calls, one-click synthetic sample triage, `.eml` upload validation, lossless **English / Arabic (RTL)** switching, authentication provenance warnings, and **A4 report-only Print / Save as PDF**.
 
 ---
 
@@ -127,6 +129,22 @@ While pacing requests for the VirusTotal free tier (`4 req/min`), live wait prog
 - `--cache-path <PATH>` / `--no-cache`: Override or disable the SQLite cache.
 - `--max-lookups <N>`: Cap live VirusTotal lookups for this email.
 - `--max-size-mb <FLOAT>`: Maximum accepted `.eml` size in MiB (default: `25.0`).
+
+### Local Web Workbench (English / Arabic + A4 PDF)
+
+Start the offline web interface on `http://127.0.0.1:8765`:
+
+```powershell
+# Windows
+.\.venv\Scripts\python.exe .\platform_local.py
+```
+
+```bash
+# Linux / macOS
+./.venv/bin/python platform_local.py
+```
+
+Open `http://127.0.0.1:8765` in your browser to upload `.eml` files or try the bundled synthetic samples, toggle between **English** and **Arabic (RTL)** while preserving the analyzed report, and export an **A4 PDF** via **Print / Save as PDF**.
 
 ### Running the Test Suite
 

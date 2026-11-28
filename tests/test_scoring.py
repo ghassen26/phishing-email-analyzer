@@ -254,6 +254,153 @@ class TestNoDoubleCountingAndMonotonicity:
         scores = [score_email(parsed, iocs, s, default_scoring_config).score for s in summaries]
         assert scores == [40, 40, 40, 40]
 
+    def test_benign_reply_to_mismatch_stays_clean_when_verified_and_suspicious_when_unverified(
+        self, default_scoring_config: ScoringConfig
+    ) -> None:
+        raw_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <events@example.com>\r\n"
+            b"From: Events Team <events@example.com>\r\n"
+            b"Reply-To: rsvp@events-partner.example.org\r\n"
+            b"To: attendee@corp.example.com\r\n"
+            b"Subject: Quarterly Engineering Roundtable\r\n\r\n"
+            b"Join our quarterly roundtable discussion next Tuesday.\r\n"
+        )
+        enrichment = _complete_zero_hit_enrichment("example.com")
+
+        # Verified auth: standalone Reply-To mismatch (+20) stays below SUSPICIOUS (25) -> CLEAN
+        parsed_verified = parse_eml_bytes(raw_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        res_verified = score_email(
+            parsed_verified,
+            extract_iocs(parsed_verified),
+            enrichment,
+            default_scoring_config,
+        )
+        assert [r.rule_id for r in res_verified.triggered_rules] == ["reply_to_domain_mismatch"]
+        assert res_verified.score == 20
+        assert res_verified.verdict == Verdict.CLEAN
+
+        # Unverified auth: missing_auth (+10) + reply_to_domain_mismatch (+20) = 30 -> SUSPICIOUS
+        parsed_unverified = parse_eml_bytes(raw_eml)
+        res_unverified = score_email(
+            parsed_unverified,
+            extract_iocs(parsed_unverified),
+            enrichment,
+            default_scoring_config,
+        )
+        assert {r.rule_id for r in res_unverified.triggered_rules} == {
+            "missing_auth",
+            "reply_to_domain_mismatch",
+        }
+        assert res_unverified.score == 30
+        assert res_unverified.verdict == Verdict.SUSPICIOUS
+
+    def test_inconsistent_visible_link_text_vs_destination_with_example_domains(
+        self, default_scoring_config: ScoringConfig
+    ) -> None:
+        raw_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <notice@example.com>\r\n"
+            b"From: Portal Team <notice@example.com>\r\n"
+            b"Subject: Portal Link\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+            b'<p><a href="https://redirect-check.example.org/portal">Sign in at portal.example.com</a></p>\r\n'
+        )
+        parsed = parse_eml_bytes(raw_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        res = score_email(
+            parsed,
+            extract_iocs(parsed),
+            _complete_zero_hit_enrichment("example.com"),
+            default_scoring_config,
+        )
+        assert [r.rule_id for r in res.triggered_rules] == ["anchor_href_mismatch"]
+        assert res.score == 25
+        assert res.verdict == Verdict.SUSPICIOUS
+
+    def test_duplicate_links_across_plain_and_html_score_identically_to_single_link(
+        self, default_scoring_config: ScoringConfig
+    ) -> None:
+        single_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <it@example.com>\r\n"
+            b"From: IT Notice <it@example.com>\r\n"
+            b"Subject: Portal Maintenance\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+            b'<a href="http://auth-gate.example.org/login">https://sso.example.com/login</a>\r\n'
+        )
+        duplicate_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <it@example.com>\r\n"
+            b"From: IT Notice <it@example.com>\r\n"
+            b"Subject: Portal Maintenance\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/alternative; boundary="b"\r\n\r\n'
+            b"--b\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n\r\n"
+            b"Link 1: http://auth-gate.example.org/login\r\n"
+            b"Link 2: http://auth-gate.example.org/login\r\n"
+            b"--b\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n\r\n"
+            b'<a href="http://auth-gate.example.org/login">https://sso.example.com/login</a> '
+            b'<a href="http://auth-gate.example.org/login">https://sso.example.com/login</a> '
+            b'<a href="http://auth-gate.example.org/login">Click here</a>\r\n'
+            b"--b--\r\n"
+        )
+        p_single = parse_eml_bytes(single_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        p_dup = parse_eml_bytes(duplicate_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        iocs_single = extract_iocs(p_single)
+        iocs_dup = extract_iocs(p_dup)
+
+        assert len(iocs_single.urls) == 1
+        assert len(iocs_dup.urls) == 1
+
+        enrichment = _complete_zero_hit_enrichment("auth-gate.example.org")
+        res_single = score_email(p_single, iocs_single, enrichment, default_scoring_config)
+        res_dup = score_email(p_dup, iocs_dup, enrichment, default_scoring_config)
+
+        assert res_dup.score == res_single.score == 40
+        assert [r.rule_id for r in res_dup.triggered_rules] == [
+            "anchor_href_mismatch",
+            "insecure_http_credential_url",
+        ]
+
+    def test_display_name_with_file_or_prose_dot_token_does_not_false_positive_spoof(
+        self, default_scoring_config: ScoringConfig
+    ) -> None:
+        benign_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <digest@example.com>\r\n"
+            b'From: "Node.js & Invoice.pdf Bot (St.Louis)" <digest@example.com>\r\n'
+            b"Subject: Weekly Build Digest\r\n\r\n"
+            b"All builds green.\r\n"
+        )
+        parsed_benign = parse_eml_bytes(benign_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        res_benign = score_email(
+            parsed_benign,
+            extract_iocs(parsed_benign),
+            _complete_zero_hit_enrichment("example.com"),
+            default_scoring_config,
+        )
+        assert res_benign.score == 0
+        assert res_benign.verdict == Verdict.CLEAN
+
+        spoof_eml = (
+            b"Authentication-Results: mx.corp.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+            b"Return-Path: <alert@example.net>\r\n"
+            b'From: "Security Portal security.example.com" <alert@example.net>\r\n'
+            b"Subject: Account Notice\r\n\r\n"
+            b"Review settings.\r\n"
+        )
+        parsed_spoof = parse_eml_bytes(spoof_eml, trusted_authserv_ids={"mx.corp.example.com"})
+        res_spoof = score_email(
+            parsed_spoof,
+            extract_iocs(parsed_spoof),
+            _complete_zero_hit_enrichment("example.net"),
+            default_scoring_config,
+        )
+        assert [r.rule_id for r in res_spoof.triggered_rules] == ["display_name_spoof"]
+        assert res_spoof.score == 20
+
 
 class TestStrongEvidenceOverridesAndIncompleteQualifiers:
     """Tests for configurable MALICIOUS overrides and visible qualifiers on incomplete/CLEAN verdicts."""
