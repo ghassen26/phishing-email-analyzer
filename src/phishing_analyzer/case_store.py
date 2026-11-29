@@ -19,8 +19,10 @@ Security & Integrity Guarantees
 from __future__ import annotations
 
 from collections.abc import Callable
+import csv
 import datetime as dt
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -34,7 +36,9 @@ from phishing_analyzer.report import redact_sensitive_strings
 
 VALID_CASE_STATUSES: tuple[str, ...] = ("New", "In review", "Closed")
 VALID_VERDICTS: frozenset[str] = frozenset({"CLEAN", "SUSPICIOUS", "MALICIOUS"})
+CANONICAL_IOC_TYPES: tuple[str, ...] = ("url", "domain", "ip", "sha256")
 CASE_ID_RE = re.compile(r"^CASE-\d{8}-[0-9A-F]{8}$")
+_FORMULA_TRIGGER_CHARS: frozenset[str] = frozenset({"=", "+", "-", "@", "|"})
 
 MAX_TAG_LENGTH = 40
 MAX_TAGS_PER_CASE = 20
@@ -57,6 +61,70 @@ def _utc_now_str(ts: dt.datetime | None = None) -> str:
 
 def _escape_like(term: str) -> str:
     return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _first_significant_char(text: str) -> str:
+    for ch in text:
+        code = ord(ch)
+        if ch.isspace() or code < 32 or (127 <= code <= 159) or ch == "\ufeff":
+            continue
+        return ch
+    return ""
+
+
+def sanitize_csv_cell(value: object) -> str:
+    """Protect a CSV cell against spreadsheet formula interpretation, including leading whitespace and control characters."""
+    if value is None:
+        return ""
+    raw = str(value)
+    if not raw:
+        return ""
+    starts_with_ctrl = ord(raw[0]) < 32 or (127 <= ord(raw[0]) <= 159)
+    first_sig = _first_significant_char(raw)
+    normalized = raw.replace("\r\n", "\n")
+    cleaned = "".join(
+        " " if (ord(ch) < 32 or (127 <= ord(ch) <= 159)) else ch
+        for ch in normalized
+    )
+    if starts_with_ctrl or (first_sig and first_sig in _FORMULA_TRIGGER_CHARS):
+        return "'" + cleaned
+    return cleaned
+
+
+def format_iocs_csv(items: list[dict[str, object]]) -> str:
+    """Serialize filtered IOC inventory rows into a formula-safe UTF-8 CSV string."""
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow([
+        "ioc_type",
+        "ioc_value_defanged",
+        "distinct_case_count",
+        "max_case_score",
+        "related_case_ids",
+        "related_filenames",
+        "first_seen_utc",
+        "last_seen_utc",
+    ])
+    for item in items:
+        related = item.get("related_cases")
+        rel_list = related if isinstance(related, list) else []
+        case_ids = "; ".join(
+            str(rc.get("case_id", "")) for rc in rel_list if isinstance(rc, dict)
+        )
+        filenames = "; ".join(
+            sanitize_csv_cell(rc.get("filename", "")) for rc in rel_list if isinstance(rc, dict)
+        )
+        writer.writerow([
+            sanitize_csv_cell(item.get("ioc_type", "")),
+            sanitize_csv_cell(item.get("ioc_value_defanged", "")),
+            sanitize_csv_cell(item.get("case_count", 0)),
+            sanitize_csv_cell(item.get("max_score", 0)),
+            sanitize_csv_cell(case_ids),
+            sanitize_csv_cell(filenames),
+            sanitize_csv_cell(item.get("first_seen", "")),
+            sanitize_csv_cell(item.get("last_seen", "")),
+        ])
+    return buf.getvalue()
 
 
 def serialize_policy_snapshot(
@@ -830,3 +898,280 @@ class CaseStore:
                 raise
             finally:
                 conn.close()
+
+    def _fetch_related_cases_for_ioc(
+        self, conn: sqlite3.Connection, ioc_type: str, ioc_value_defanged: str
+    ) -> list[dict[str, object]]:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT
+                c.case_id, c.filename, c.verdict, c.score, c.status, c.created_at
+            FROM case_iocs ci
+            JOIN cases c ON c.case_id = ci.case_id
+            WHERE ci.ioc_type = ? AND ci.ioc_value_defanged = ?
+            ORDER BY c.created_at DESC, c.case_id ASC
+            """,
+            (ioc_type, ioc_value_defanged),
+        ).fetchall()
+        return [
+            {
+                "case_id": str(r["case_id"]),
+                "filename": str(r["filename"]),
+                "verdict": str(r["verdict"]),
+                "score": int(r["score"]),
+                "status": str(r["status"]),
+                "created_at": str(r["created_at"]),
+            }
+            for r in rows
+        ]
+
+    def list_iocs(self, *, query: str = "", ioc_type: str = "") -> dict[str, object]:
+        """Return searchable, deduplicated IOC inventory with distinct case counts and related cases."""
+        q = query.strip()
+        tp = ioc_type.strip().lower()
+        if tp and tp not in CANONICAL_IOC_TYPES:
+            raise CaseStoreError("invalid_ioc_type", 400)
+
+        where_parts: list[str] = ["ci.ioc_type IN ('url', 'domain', 'ip', 'sha256')"]
+        params: list[object] = []
+
+        if tp:
+            where_parts.append("ci.ioc_type = ?")
+            params.append(tp)
+        if q:
+            like_pat = f"%{_escape_like(q)}%"
+            where_parts.append(
+                """(
+                    ci.ioc_value_defanged LIKE ? ESCAPE '\\'
+                    OR c.case_id LIKE ? ESCAPE '\\'
+                    OR c.filename LIKE ? ESCAPE '\\'
+                    OR c.subject LIKE ? ESCAPE '\\'
+                )"""
+            )
+            params.extend([like_pat] * 4)
+
+        where_sql = "WHERE " + " AND ".join(where_parts)
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                tot_row = conn.execute(
+                    """
+                    SELECT COUNT(*) AS cnt FROM (
+                        SELECT DISTINCT ioc_type, ioc_value_defanged
+                        FROM case_iocs
+                        WHERE ioc_type IN ('url', 'domain', 'ip', 'sha256')
+                    )
+                    """
+                ).fetchone()
+                total_distinct = int(tot_row["cnt"]) if tot_row else 0
+
+                rows = conn.execute(
+                    f"""
+                    SELECT
+                        ci.ioc_type,
+                        ci.ioc_value_defanged,
+                        COUNT(DISTINCT ci.case_id) AS case_count,
+                        MAX(c.score) AS max_score,
+                        MIN(c.created_at) AS first_seen,
+                        MAX(c.created_at) AS last_seen
+                    FROM case_iocs ci
+                    JOIN cases c ON c.case_id = ci.case_id
+                    {where_sql}
+                    GROUP BY ci.ioc_type, ci.ioc_value_defanged
+                    ORDER BY case_count DESC, max_score DESC, ci.ioc_type ASC, ci.ioc_value_defanged ASC
+                    """,
+                    tuple(params),
+                ).fetchall()
+
+                items: list[dict[str, object]] = []
+                for row in rows:
+                    tp_val = str(row["ioc_type"])
+                    ioc_val = str(row["ioc_value_defanged"])
+                    items.append({
+                        "ioc_type": tp_val,
+                        "ioc_value_defanged": ioc_val,
+                        "case_count": int(row["case_count"]),
+                        "max_score": int(row["max_score"]),
+                        "first_seen": str(row["first_seen"]),
+                        "last_seen": str(row["last_seen"]),
+                        "related_cases": self._fetch_related_cases_for_ioc(conn, tp_val, ioc_val),
+                    })
+
+                return {
+                    "total_distinct_iocs": total_distinct,
+                    "matched_count": len(items),
+                    "items": items,
+                }
+            finally:
+                conn.close()
+
+    def get_dashboard_summary(
+        self,
+        *,
+        top_ioc_limit: int = 8,
+        recent_limit: int = 6,
+    ) -> dict[str, object]:
+        """Compute Dashboard statistics strictly from persisted SQLite cases."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                agg_row = conn.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS total_cases,
+                        COALESCE(AVG(score), 0.0) AS avg_score,
+                        SUM(CASE WHEN verdict = 'CLEAN' THEN 1 ELSE 0 END) AS clean_cnt,
+                        SUM(CASE WHEN verdict = 'SUSPICIOUS' THEN 1 ELSE 0 END) AS susp_cnt,
+                        SUM(CASE WHEN verdict = 'MALICIOUS' THEN 1 ELSE 0 END) AS mal_cnt,
+                        SUM(CASE WHEN status = 'New' THEN 1 ELSE 0 END) AS new_cnt,
+                        SUM(CASE WHEN status = 'In review' THEN 1 ELSE 0 END) AS review_cnt,
+                        SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) AS closed_cnt
+                    FROM cases
+                    """
+                ).fetchone()
+
+                total_cases = int(agg_row["total_cases"]) if agg_row and agg_row["total_cases"] else 0
+                avg_score = round(float(agg_row["avg_score"]), 1) if agg_row and total_cases > 0 else 0.0
+                verdict_counts = {
+                    "CLEAN": int(agg_row["clean_cnt"] or 0) if agg_row else 0,
+                    "SUSPICIOUS": int(agg_row["susp_cnt"] or 0) if agg_row else 0,
+                    "MALICIOUS": int(agg_row["mal_cnt"] or 0) if agg_row else 0,
+                }
+                status_counts = {
+                    "New": int(agg_row["new_cnt"] or 0) if agg_row else 0,
+                    "In review": int(agg_row["review_cnt"] or 0) if agg_row else 0,
+                    "Closed": int(agg_row["closed_cnt"] or 0) if agg_row else 0,
+                }
+
+                trend_rows = conn.execute(
+                    """
+                    SELECT
+                        SUBSTR(created_at, 1, 10) AS bucket_day,
+                        COUNT(*) AS case_count,
+                        ROUND(AVG(score), 1) AS avg_score,
+                        MAX(score) AS max_score,
+                        SUM(CASE WHEN verdict = 'CLEAN' THEN 1 ELSE 0 END) AS clean_count,
+                        SUM(CASE WHEN verdict = 'SUSPICIOUS' THEN 1 ELSE 0 END) AS suspicious_count,
+                        SUM(CASE WHEN verdict = 'MALICIOUS' THEN 1 ELSE 0 END) AS malicious_count
+                    FROM cases
+                    GROUP BY bucket_day
+                    ORDER BY bucket_day ASC
+                    """
+                ).fetchall()
+
+                buckets = [
+                    {
+                        "bucket_date": str(r["bucket_day"]),
+                        "case_count": int(r["case_count"]),
+                        "average_score": float(r["avg_score"]),
+                        "max_score": int(r["max_score"]),
+                        "clean_count": int(r["clean_count"] or 0),
+                        "suspicious_count": int(r["suspicious_count"] or 0),
+                        "malicious_count": int(r["malicious_count"] or 0),
+                    }
+                    for r in trend_rows
+                ]
+
+                top_ioc_rows = conn.execute(
+                    """
+                    SELECT
+                        ci.ioc_type,
+                        ci.ioc_value_defanged,
+                        COUNT(DISTINCT ci.case_id) AS case_count,
+                        MAX(c.score) AS max_score
+                    FROM case_iocs ci
+                    JOIN cases c ON c.case_id = ci.case_id
+                    WHERE ci.ioc_type IN ('url', 'domain', 'ip', 'sha256')
+                    GROUP BY ci.ioc_type, ci.ioc_value_defanged
+                    ORDER BY case_count DESC, max_score DESC, ci.ioc_type ASC, ci.ioc_value_defanged ASC
+                    LIMIT ?
+                    """,
+                    (top_ioc_limit,),
+                ).fetchall()
+
+                top_indicators = [
+                    {
+                        "ioc_type": str(r["ioc_type"]),
+                        "ioc_value_defanged": str(r["ioc_value_defanged"]),
+                        "case_count": int(r["case_count"]),
+                        "max_score": int(r["max_score"]),
+                        "related_cases": self._fetch_related_cases_for_ioc(
+                            conn, str(r["ioc_type"]), str(r["ioc_value_defanged"])
+                        ),
+                    }
+                    for r in top_ioc_rows
+                ]
+
+                recent_rows = conn.execute(
+                    """
+                    SELECT
+                        case_id, created_at, analyzed_at, filename, source_format,
+                        verdict, score, max_score, status, subject
+                    FROM cases
+                    ORDER BY created_at DESC, rowid DESC
+                    LIMIT ?
+                    """,
+                    (recent_limit,),
+                ).fetchall()
+
+                recent_cases = [
+                    {
+                        "case_id": str(r["case_id"]),
+                        "created_at": str(r["created_at"]),
+                        "analyzed_at": str(r["analyzed_at"]),
+                        "filename": str(r["filename"]),
+                        "source_format": str(r["source_format"]),
+                        "verdict": str(r["verdict"]),
+                        "score": int(r["score"]),
+                        "max_score": int(r["max_score"]),
+                        "status": str(r["status"]),
+                        "subject": str(r["subject"]),
+                    }
+                    for r in recent_rows
+                ]
+
+                return {
+                    "total_cases": total_cases,
+                    "average_score": avg_score,
+                    "verdict_counts": verdict_counts,
+                    "status_counts": status_counts,
+                    "trend": {
+                        "interval": "utc_day",
+                        "interval_label_en": "UTC Day (YYYY-MM-DD by case saved timestamp)",
+                        "interval_label_ar": "اليوم بالتوقيت العالمي UTC (YYYY-MM-DD حسب وقت حفظ القضية)",
+                        "metric": "average_score_and_case_count",
+                        "metric_label_en": "Average risk score (0–100) and saved case count per UTC day",
+                        "metric_label_ar": "متوسط درجة الخطورة (0–100) وعدد القضايا المحفوظة لكل يوم UTC",
+                        "buckets": buckets,
+                    },
+                    "top_indicators": top_indicators,
+                    "recent_cases": recent_cases,
+                }
+            finally:
+                conn.close()
+
+    def export_case_snapshot(self, case_id: str) -> dict[str, object]:
+        """Return a complete, self-contained structured JSON snapshot for a saved case."""
+        detail = self.get_case(case_id)
+        return {
+            "schema_version": "1.0",
+            "exported_at": _utc_now_str(),
+            "case_id": detail["case_id"],
+            "status": detail["status"],
+            "created_at": detail["created_at"],
+            "updated_at": detail["updated_at"],
+            "analyzed_at": detail["analyzed_at"],
+            "filename": detail["filename"],
+            "source_format": detail["source_format"],
+            "verdict": detail["verdict"],
+            "verdict_label": detail["verdict_label"],
+            "score": detail["score"],
+            "raw_score": detail["raw_score"],
+            "max_score": detail["max_score"],
+            "tags": detail["tags"],
+            "notes": detail["notes"],
+            "policy_id": detail["policy_id"],
+            "policy_snapshot": detail["policy_snapshot"],
+            "evidence": detail["evidence"],
+        }

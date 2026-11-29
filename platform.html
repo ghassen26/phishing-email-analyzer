@@ -39,15 +39,16 @@ html[data-theme="dark"] {
   .hero-intro{margin:0 0 var(--space-3)}.hero-intro p,small,.toolbar-hint,.score-sub,.meta-item span,.rule-id{color:var(--muted)}
   .panel{padding:0;border:0;background:transparent}
   .control-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-2)}
-  .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher,.cases-filter-card,.case-list-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
+  .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher,.cases-filter-card,.case-list-card,.kpi-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
   .upload-box .actions{margin:1rem 0}.sample-box .actions{display:grid}
-  button,select,.picker,input[type="text"],input[type="search"]{min-height:44px}
+  button,select,.picker,a.export-btn,input[type="text"],input[type="search"]{min-height:44px}
   input[type="text"],input[type="search"],textarea{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
   textarea{min-height:86px;resize:vertical}
-  button{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled){filter:brightness(.92);background:var(--accent)}
-  select,#theme,.picker,button.sample-btn,button.secondary-btn,button.session-pill,button.tag-remove-btn{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  button,a.export-btn.primary-export-btn{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled),a.export-btn.primary-export-btn:hover{filter:brightness(.92);background:var(--accent);color:var(--on-accent)}
+  a.export-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 15px;border-radius:8px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+  select,#theme,.picker,button.sample-btn,button.secondary-btn,button.session-pill,button.tag-remove-btn,a.export-btn.secondary-btn{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
   button.sample-btn{display:grid;gap:2px;text-align:start;width:100%}
-  button.sample-btn.active,button.sample-btn:hover:not(:disabled),button.secondary-btn:hover:not(:disabled),button.session-pill:hover:not(:disabled),button.tag-remove-btn:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
+  button.sample-btn.active,button.sample-btn:hover:not(:disabled),button.secondary-btn:hover:not(:disabled),button.session-pill:hover:not(:disabled),button.tag-remove-btn:hover:not(:disabled),a.export-btn.secondary-btn:hover,#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
   button.session-pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   .picker{display:inline-flex;align-items:center;position:relative;padding:8px 15px;border-radius:8px;font-weight:600;cursor:pointer}
   .picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
@@ -133,20 +134,51 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 .case-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
 .case-id-link{color:var(--ink);text-decoration:none;font-weight:700}
 .case-id-link:hover{text-decoration:underline}
-@media screen and (max-width:1050px){.cases-filter-grid,.case-workspace-grid{grid-template-columns:1fr}}
-@media screen and (max-width:740px){.case-card-top{flex-direction:column;align-items:stretch}}
-[hidden]{display:none!important}</style>
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:var(--space-2)}
+.kpi-card{display:grid;gap:4px;padding:16px 18px}
+.kpi-card.kpi-clean{border-top:4px solid var(--gauge-clean)}
+.kpi-card.kpi-suspicious{border-top:4px solid var(--gauge-suspicious)}
+.kpi-card.kpi-malicious{border-top:4px solid var(--gauge-malicious)}
+.kpi-card.kpi-total{border-top:4px solid var(--accent)}
+.kpi-label{font-size:13px;font-weight:600;color:var(--muted)}
+.kpi-value{font-size:28px;font-weight:750;line-height:1.15;color:var(--ink)}
+.kpi-sub{font-size:12px;color:var(--muted)}
+.verdict-bar-wrap{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:var(--space-3)}
+.verdict-bar{display:flex;width:100%;height:12px;border-radius:999px;overflow:hidden;background:var(--canvas);border:1px solid var(--line)}
+.verdict-seg-clean{background:var(--gauge-clean)}
+.verdict-seg-suspicious{background:var(--gauge-suspicious)}
+.verdict-seg-malicious{background:var(--gauge-malicious)}
+.trend-meta-box{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:10px 14px;margin:8px 0 14px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;font-size:13px}
+.trend-meta-box>div,.dashboard-lower-grid>section,.iocs-filter-grid>div,.reports-select-row>div{min-width:0}
+.trend-chart-wrap{margin:10px 0 14px;padding:10px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+.trend-svg{width:100%;max-width:100%;height:auto;min-height:175px;display:block;direction:ltr;unicode-bidi:isolate}
+.trend-grid-line{stroke:var(--line);stroke-width:1;opacity:.55}
+.trend-thresh-susp{stroke:var(--gauge-suspicious);stroke-width:1.4;stroke-dasharray:5 4}
+.trend-thresh-mal{stroke:var(--gauge-malicious);stroke-width:1.4;stroke-dasharray:5 4}
+.trend-line{fill:none;stroke:var(--accent);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.trend-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+.trend-axis-label{fill:var(--ink);font-size:11.5px;font-family:var(--font-code)}
+.dashboard-lower-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:var(--space-2);align-items:start}
+.iocs-filter-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;align-items:end}
+.iocs-filter-grid select,.reports-select-row select{width:100%;max-width:100%;min-width:0}
+.related-cases-wrap{display:flex;flex-wrap:wrap;gap:6px}
+.reports-select-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:end}
+.reports-meta-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;font-size:13px}
+@media screen and (max-width:1050px){.cases-filter-grid,.case-workspace-grid,.kpi-grid,.trend-meta-box,.dashboard-lower-grid,.iocs-filter-grid,.reports-select-row{grid-template-columns:1fr}}
+@media screen and (max-width:740px){.case-card-top{flex-direction:column;align-items:stretch}.kpi-card{padding:14px}}
+[hidden]{display:none!important}
+@media print{body:not([data-route="reports"]) #result-view{display:block!important}body[data-route="reports"] #reports-view{display:block!important}}</style>
 </head>
 <body>
 <a class="skip no-print" href="#content" data-en="Skip to content" data-ar="انتقل إلى المحتوى"></a>
   <aside class="no-print">
     <div class="rail-head"><div class="brand"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><b id="brand"></b></div><button id="menu" type="button" aria-expanded="false" aria-controls="navigation" data-en="Menu" data-ar="القائمة"></button></div>
-    <nav id="navigation"><button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span data-en="Dashboard" data-ar="لوحة المعلومات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+    <nav id="navigation"><a id="dashboard-link" href="#dashboard"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span data-en="Dashboard" data-ar="لوحة المعلومات"></span></a>
 <a id="analysis-link" href="#analysis" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v16 M4 12h16"/></svg><span data-en="New analysis" data-ar="تحليل جديد"></span></a>
 <a id="result-link" href="#result"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 4v16h16 M8 16v-4 M13 16V7 M18 16v-6"/></svg><span data-en="Result" data-ar="النتيجة"></span></a>
 <a id="cases-link" href="#cases"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></svg><span data-en="Cases" data-ar="القضايا"></span></a>
-<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg><span data-en="IOCs" data-ar="المؤشرات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
-<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6"/></svg><span data-en="Reports" data-ar="التقارير"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<a id="iocs-link" href="#iocs"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg><span data-en="IOCs" data-ar="المؤشرات"></span></a>
+<a id="reports-link" href="#reports"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6"/></svg><span data-en="Reports" data-ar="التقارير"></span></a>
 <button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6 M13 6h8 M3 16h12 M19 16h2 M10 3v6 M16 13v6"/></svg><span data-en="Rules" data-ar="القواعد"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
 <button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span data-en="Settings" data-ar="الإعدادات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button></nav>
   </aside>
@@ -161,6 +193,52 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
   </header>
 
   <main id="content" tabindex="-1">
+    <section id="dashboard-view" aria-labelledby="dashboard-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="dashboard-title" tabindex="-1"></h1>
+        <p id="dashboard-intro"></p>
+      </div>
+
+      <p id="dashboard-error" class="status-msg status-error no-print" role="status" aria-live="polite"></p>
+      <div id="dashboard-empty" class="empty-state-box" hidden>
+        <p id="dashboard-empty-text"></p>
+        <div class="actions" style="margin-top:10px">
+          <a id="dashboard-start-link" class="export-btn primary-export-btn" href="#analysis"></a>
+        </div>
+      </div>
+
+      <div id="dashboard-content" hidden>
+        <div id="dashboard-kpis" class="kpi-grid"></div>
+        <div id="dashboard-verdict-bar-wrap" class="verdict-bar-wrap">
+          <small id="dashboard-verdict-bar-label" style="display:block;margin-bottom:6px"></small>
+          <div id="dashboard-verdict-bar" class="verdict-bar" aria-hidden="true"></div>
+        </div>
+
+        <section id="dashboard-trend-card" class="report-card">
+          <h2 id="dashboard-trend-heading"></h2>
+          <div class="trend-meta-box">
+            <div><strong id="dashboard-interval-title"></strong> <span id="dashboard-interval-value"></span></div>
+            <div><strong id="dashboard-metric-title"></strong> <span id="dashboard-metric-value"></span></div>
+          </div>
+          <div id="dashboard-trend-chart" class="trend-chart-wrap" role="img"></div>
+          <div id="dashboard-trend-table"></div>
+        </section>
+
+        <div class="dashboard-lower-grid">
+          <section id="dashboard-top-iocs-card" class="report-card">
+            <h2 id="dashboard-top-iocs-heading"></h2>
+            <p><small id="dashboard-top-iocs-note"></small></p>
+            <div id="dashboard-top-iocs-body"></div>
+          </section>
+
+          <section id="dashboard-recent-cases-card" class="report-card">
+            <h2 id="dashboard-recent-cases-heading"></h2>
+            <ul id="dashboard-recent-cases-list" class="cases-list"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section id="analysis-view" aria-labelledby="title">
     <div class="hero-intro no-print">
       <h1 id="title" tabindex="-1"></h1>
@@ -215,6 +293,7 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       <div id="report-toolbar" class="toolbar no-print" hidden>
         <div class="toolbar-actions">
           <button id="save-case" type="button"></button>
+          <a id="result-export-json" class="export-btn secondary-btn" hidden></a>
           <button id="download" type="button" class="secondary-btn"></button>
         </div>
         <span id="print-hint" class="toolbar-hint"></span>
@@ -296,6 +375,76 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       <p id="cases-error" class="status-msg status-error no-print" role="status" aria-live="polite"></p>
       <p id="cases-empty" class="empty-state-box" hidden></p>
       <ul id="cases-list" class="cases-list"></ul>
+    </section>
+
+    <section id="iocs-view" aria-labelledby="iocs-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="iocs-title" tabindex="-1"></h1>
+        <p id="iocs-intro"></p>
+      </div>
+
+      <div class="cases-filter-card no-print">
+        <div class="iocs-filter-grid">
+          <div>
+            <label id="iocs-search-label" class="field-label" for="iocs-search"></label>
+            <input id="iocs-search" type="search">
+          </div>
+          <div>
+            <label id="iocs-type-filter-label" class="field-label" for="iocs-type-filter"></label>
+            <select id="iocs-type-filter"></select>
+          </div>
+        </div>
+        <div class="cases-filter-actions">
+          <div class="actions">
+            <button id="iocs-apply-btn" type="button"></button>
+            <button id="iocs-reset-btn" type="button" class="secondary-btn"></button>
+            <a id="iocs-export-csv" class="export-btn secondary-btn" href="/iocs/export?format=csv" download></a>
+            <a id="iocs-export-json" class="export-btn secondary-btn" href="/iocs/export?format=json" download></a>
+          </div>
+          <small id="iocs-count-summary" aria-live="polite"></small>
+        </div>
+      </div>
+
+      <p id="iocs-error" class="status-msg status-error no-print" role="status" aria-live="polite"></p>
+      <p id="iocs-empty" class="empty-state-box" hidden></p>
+      <section id="iocs-table-card" class="report-card" hidden>
+        <h2 id="iocs-table-heading"></h2>
+        <p><small id="iocs-inert-note"></small></p>
+        <div id="iocs-table-wrap"></div>
+      </section>
+    </section>
+
+    <section id="reports-view" aria-labelledby="reports-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="reports-title" tabindex="-1"></h1>
+        <p id="reports-intro"></p>
+      </div>
+
+      <p id="reports-error" class="status-msg status-error no-print" role="status" aria-live="polite"></p>
+      <div id="reports-empty" class="empty-state-box no-print" hidden>
+        <p id="reports-empty-text"></p>
+        <div class="actions" style="margin-top:10px">
+          <a id="reports-start-link" class="export-btn primary-export-btn" href="#analysis"></a>
+        </div>
+      </div>
+
+      <div id="reports-controls-card" class="cases-filter-card no-print" hidden>
+        <div class="reports-select-row">
+          <div>
+            <label id="reports-select-label" class="field-label" for="reports-case-select"></label>
+            <select id="reports-case-select"></select>
+          </div>
+          <div class="actions">
+            <a id="reports-export-json" class="export-btn primary-export-btn" href="#" download></a>
+            <button id="reports-print-btn" type="button" class="secondary-btn"></button>
+            <button id="reports-open-case-btn" type="button" class="secondary-btn"></button>
+          </div>
+        </div>
+        <div id="reports-meta-bar" class="reports-meta-bar"></div>
+        <small id="reports-print-hint" style="display:block;margin-top:8px"></small>
+      </div>
+
+      <div id="reports-preview" tabindex="-1"></div>
     </section>
   </main></div>
 
@@ -399,6 +548,82 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           subjectPrefix: "Subject:",
           savedAtPrefix: "Saved:"
         },
+        exportCaseJsonBtn: "Export Structured JSON",
+        iocTypeLabels: {
+          url: "URL",
+          domain: "Domain",
+          ip: "IP Address",
+          sha256: "SHA-256 Digest"
+        },
+        dashboardPage: {
+          title: "Dashboard",
+          intro: "Offline SOC summary across saved SQLite triage cases, verdict breakdown, UTC risk trends, and cross-case indicator frequency.",
+          emptyText: "No saved analyses yet. Analyze an .eml or .pdf file and click \"Save to Cases\" to populate dashboard metrics, risk trends, and indicator rankings.",
+          startAnalysisBtn: "Start New Analysis",
+          kpiTotal: "Total Saved Analyses",
+          kpiAvgSub: avg => `Average risk score: ${avg} / 100`,
+          kpiClean: "CLEAN (Unverified)",
+          kpiSuspicious: "SUSPICIOUS",
+          kpiMalicious: "MALICIOUS",
+          kpiPctSub: (cnt, total) => total > 0 ? `${Math.round((cnt / total) * 100)}% of saved cases` : "0%",
+          verdictBarLabel: (c, s, m) => `Verdict distribution: ${c} CLEAN · ${s} SUSPICIOUS · ${m} MALICIOUS`,
+          trendHeading: "Risk Trend Over Time",
+          intervalTitle: "Time Interval:",
+          defaultInterval: "UTC Day (YYYY-MM-DD by case saved timestamp)",
+          metricTitle: "Displayed Metric:",
+          defaultMetric: "Average risk score (0–100) and saved case count per UTC day",
+          chartAria: n => `Risk score trend chart across ${n} UTC day bucket(s), plotting average risk score from 0 to 100 with thresholds at 25 and 60`,
+          colBucketDate: "UTC Day",
+          colBucketCases: "Saved Cases",
+          colBucketAvg: "Average Score (0–100)",
+          colBucketMax: "Max Score",
+          colBucketMix: "Verdicts (C / S / M)",
+          topIocsHeading: "Most Frequent Indicators",
+          topIocsNote: "Ranked by distinct saved cases — each indicator is counted at most once per case (inert, defanged).",
+          topIocsEmpty: "No extracted indicators recorded across saved cases.",
+          colIocType: "Type",
+          colIocVal: "Defanged Indicator",
+          colDistinctCases: "Distinct Cases",
+          colRelatedCases: "Related Cases",
+          recentHeading: "Recent Saved Cases",
+          openCaseBtn: "Open case"
+        },
+        iocsPage: {
+          title: "IOCs Inventory",
+          intro: "Searchable cross-case inventory of defanged URLs, domains, IP addresses, and SHA-256 attachment digests extracted from saved cases.",
+          searchLabel: "Search indicators",
+          searchPlaceholder: "Defanged URL, domain, IP, SHA-256 hash, filename, or case ID…",
+          typeFilterLabel: "Indicator type",
+          allTypes: "All indicator types",
+          applyBtn: "Apply filters",
+          resetBtn: "Reset",
+          exportCsvBtn: "Export Filtered CSV",
+          exportJsonBtn: "Export Filtered JSON",
+          countSummary: (matched, total) => `Showing ${matched} of ${total} distinct defanged indicator(s)`,
+          emptyDatabase: "No indicators stored yet. Save at least one analyzed case to build the cross-case IOC inventory.",
+          emptyFiltered: "No defanged indicators match the current search or type filter.",
+          tableHeading: "Cross-Case Defanged Indicators",
+          inertNote: "All indicator values below are defanged and non-clickable. Distinct case counts count each indicator at most once per case.",
+          colType: "Type",
+          colIndicator: "Defanged Indicator (Inert)",
+          colCaseCount: "Distinct Cases",
+          colCases: "Related Saved Cases"
+        },
+        reportsPage: {
+          title: "Reports & Exports",
+          intro: "Select any saved case to export its immutable structured JSON snapshot or print its A4 triage report in English or Arabic — even after a server restart without the original upload.",
+          emptyText: "No saved cases available for reporting yet. Save an analysis to Cases first to export JSON snapshots or print A4 reports.",
+          startAnalysisBtn: "Go to New Analysis",
+          selectLabel: "Saved case snapshot",
+          exportJsonBtn: "Export Structured JSON",
+          printReportBtn: "Print / Save A4 Report (PDF)",
+          openWorkspaceBtn: "Open in Case Workspace",
+          printHint: "Prints only the selected saved case's structured A4 report in the active language (English or Arabic) using its original score, evidence, timestamp, and policy snapshot.",
+          metaCasePrefix: "Case:",
+          metaOrigScore: "Original Score:",
+          metaAnalyzedAt: "Original Analysis Time:",
+          metaPolicy: "Policy Snapshot:"
+        },
         errors: {
           choose_first: "Select at least one .eml or .pdf file before clicking Analyze.",
           empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
@@ -415,6 +640,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           invalid_tag: "Invalid tag. Enter a non-empty tag up to 40 characters.",
           too_many_tags: "Maximum of 20 tags per case reached.",
           invalid_note: "Invalid note. Enter a non-empty note up to 4,000 characters.",
+          invalid_ioc_type: "Invalid IOC type filter. Allowed values are url, domain, ip, or sha256.",
+          invalid_export_format: "Invalid export format. Allowed values are csv or json.",
           server_error: "Unable to complete local operation. Verify the local server is running on 127.0.0.1."
         },
         report: {
@@ -617,6 +844,82 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           subjectPrefix: "الموضوع:",
           savedAtPrefix: "وقت الحفظ:"
         },
+        exportCaseJsonBtn: "تصدير لقطة JSON المهيكلة",
+        iocTypeLabels: {
+          url: "رابط URL",
+          domain: "نطاق Domain",
+          ip: "عنوان IP",
+          sha256: "بصمة SHA-256"
+        },
+        dashboardPage: {
+          title: "لوحة المعلومات",
+          intro: "ملخص تشغيلي محلي دون اتصال عبر قضايا الفرز المحفوظة وتوزيع التصنيفات واتجاه الخطورة الزمني وتكرار المؤشرات.",
+          emptyText: "لا توجد تحليلات محفوظة بعد. حلّل ملف ‎.eml‎ أو ‎.pdf‎ ثم انقر على «حفظ في القضايا» لعرض مؤشرات اللوحة واتجاه المخاطر والمؤشرات الأكثر تكرارًا.",
+          startAnalysisBtn: "بدء تحليل جديد",
+          kpiTotal: "إجمالي التحليلات المحفوظة",
+          kpiAvgSub: avg => `متوسط درجة الخطورة: ${avg} / 100`,
+          kpiClean: "منخفض الخطورة (CLEAN)",
+          kpiSuspicious: "مشبوه (SUSPICIOUS)",
+          kpiMalicious: "خبيث (MALICIOUS)",
+          kpiPctSub: (cnt, total) => total > 0 ? `${Math.round((cnt / total) * 100)}% من القضايا المحفوظة` : "0%",
+          verdictBarLabel: (c, s, m) => `توزيع التصنيفات: ${c} منخفض · ${s} مشبوه · ${m} خبيث`,
+          trendHeading: "اتجاه درجة الخطورة عبر الزمن",
+          intervalTitle: "الفترة الزمنية:",
+          defaultInterval: "اليوم بالتوقيت العالمي المنسق UTC (YYYY-MM-DD حسب وقت حفظ القضية)",
+          metricTitle: "المقياس المعروض:",
+          defaultMetric: "متوسط درجة الخطورة (0–100) وعدد القضايا المحفوظة لكل يوم UTC",
+          chartAria: n => `مخطط اتجاه درجة الخطورة عبر ${n} يوم UTC يعرض متوسط الدرجة من 0 إلى 100 مع عتبتي 25 و60`,
+          colBucketDate: "اليوم (UTC)",
+          colBucketCases: "القضايا المحفوظة",
+          colBucketAvg: "متوسط الدرجة (0–100)",
+          colBucketMax: "أعلى درجة",
+          colBucketMix: "التصنيفات (منخفض / مشبوه / خبيث)",
+          topIocsHeading: "المؤشرات الأكثر تكرارًا",
+          topIocsNote: "مرتّبة حسب عدد القضايا المحفوظة المستقلة — يُحتسب كل مؤشر مرة واحدة كحد أقصى لكل قضية (معطّل وغير قابل للنقر).",
+          topIocsEmpty: "لا توجد مؤشرات مستخرجة مسجّلة عبر القضايا المحفوظة.",
+          colIocType: "النوع",
+          colIocVal: "المؤشر المعطّل",
+          colDistinctCases: "القضايا المستقلة",
+          colRelatedCases: "القضايا المرتبطة",
+          recentHeading: "أحدث القضايا المحفوظة",
+          openCaseBtn: "فتح القضية"
+        },
+        iocsPage: {
+          title: "سجل المؤشرات (IOCs)",
+          intro: "جرد قابل للبحث عبر جميع القضايا للروابط والنطاقات وعناوين IP وبصمات SHA-256 المعطّلة المستخرجة من القضايا المحفوظة.",
+          searchLabel: "البحث في المؤشرات",
+          searchPlaceholder: "رابط معطّل أو نطاق أو IP أو بصمة SHA-256 أو اسم ملف أو معرّف قضية…",
+          typeFilterLabel: "نوع المؤشر",
+          allTypes: "كل أنواع المؤشرات",
+          applyBtn: "تطبيق التصفية",
+          resetBtn: "إعادة ضبط",
+          exportCsvBtn: "تصدير المصفّى (CSV)",
+          exportJsonBtn: "تصدير المصفّى (JSON)",
+          countSummary: (matched, total) => `عرض ${matched} من أصل ${total} مؤشر معطّل فريد`,
+          emptyDatabase: "لا توجد مؤشرات محفوظة بعد. احفظ قضية محللة واحدة على الأقل لبناء سجل المؤشرات المشترك.",
+          emptyFiltered: "لا توجد مؤشرات معطّلة تطابق البحث أو نوع المؤشر المحدد.",
+          tableHeading: "المؤشرات المعطّلة عبر القضايا",
+          inertNote: "جميع قيم المؤشرات أدناه معطّلة وغير قابلة للنقر. يُحتسب كل مؤشر مرة واحدة كحد أقصى لكل قضية مستقلة.",
+          colType: "النوع",
+          colIndicator: "المؤشر المعطّل (غير نشط)",
+          colCaseCount: "عدد القضايا المستقلة",
+          colCases: "القضايا المحفوظة المرتبطة"
+        },
+        reportsPage: {
+          title: "التقارير والتصدير",
+          intro: "اختر أي قضية محفوظة لتصدير لقطة JSON المهيكلة الثابتة أو طباعة تقرير الفرز بتخطيط A4 بالعربية أو الإنجليزية — حتى بعد إعادة تشغيل الخادم دون الملف الأصلي.",
+          emptyText: "لا توجد قضايا محفوظة لإصدار التقارير بعد. احفظ نتيجة تحليل في «القضايا» أولًا لتصدير JSON أو طباعة تقارير A4.",
+          startAnalysisBtn: "الانتقال إلى تحليل جديد",
+          selectLabel: "لقطة القضية المحفوظة",
+          exportJsonBtn: "تصدير لقطة JSON المهيكلة",
+          printReportBtn: "طباعة تقرير A4 / حفظ كملف PDF",
+          openWorkspaceBtn: "فتح في مساحة القضية",
+          printHint: "يطبع تقرير A4 المهيكل للقضية المحفوظة المحددة فقط باللغة النشطة (العربية أو الإنجليزية) باستخدام الدرجة والأدلة والطابع الزمني ولقطة السياسة الأصلية.",
+          metaCasePrefix: "القضية:",
+          metaOrigScore: "الدرجة الأصلية:",
+          metaAnalyzedAt: "وقت التحليل الأصلي:",
+          metaPolicy: "لقطة السياسة:"
+        },
         errors: {
           choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ واحدًا على الأقل قبل النقر على زر التحليل.",
           empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
@@ -633,6 +936,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           invalid_tag: "الوسم غير صالح. أدخل وسمًا غير فارغ لا يتجاوز 40 حرفًا.",
           too_many_tags: "تم بلوغ الحد الأقصى البالغ 20 وسمًا للقضية الواحدة.",
           invalid_note: "الملاحظة غير صالحة. أدخل ملاحظة غير فارغة لا تتجاوز 4000 حرف.",
+          invalid_ioc_type: "نوع المؤشر غير صالح. القيم المسموح بها: url أو domain أو ip أو sha256.",
+          invalid_export_format: "تنسيق التصدير غير صالح. القيم المسموح بها: csv أو json.",
           server_error: "تعذّر إكمال العملية المحلية. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
         },
         report: {
@@ -781,7 +1086,24 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         verdict: "",
         tag: ""
       },
-      casesErrorMsg: null
+      casesErrorMsg: null,
+      loadedHashCaseId: null,
+      dashboardData: null,
+      dashboardErrorMsg: null,
+      iocsListing: {
+        total_distinct_iocs: 0,
+        matched_count: 0,
+        items: []
+      },
+      iocsFilters: {
+        q: "",
+        type: ""
+      },
+      iocsErrorMsg: null,
+      reportsCases: [],
+      reportsSelectedCaseId: "",
+      reportsSelectedDetail: null,
+      reportsErrorMsg: null
     };
 
     function currentLang() {
@@ -848,10 +1170,28 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       return ctx ? ctx.report : null;
     }
 
+    function makeCaseLink(caseId, scoreSuffix = "") {
+      const link = dom("a", "case-id-link");
+      link.href = `#case/${caseId}`;
+      link.appendChild(codeLtr(caseId));
+      if (scoreSuffix) {
+        link.append(document.createTextNode(" "), dom("small", "", scoreSuffix));
+      }
+      link.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        openSavedCaseById(caseId, true);
+      };
+      return link;
+    }
+
     function syncUpdatedCaseAcrossState(caseDetail) {
       if (!caseDetail || !caseDetail.case_id) return;
       if (state.openedSavedCase && state.openedSavedCase.case_id === caseDetail.case_id) {
         state.openedSavedCase = caseDetail;
+      }
+      if (state.reportsSelectedDetail && state.reportsSelectedDetail.case_id === caseDetail.case_id) {
+        state.reportsSelectedDetail = caseDetail;
       }
       state.sessionItems.forEach(item => {
         if (item.savedCase && item.savedCase.case_id === caseDetail.case_id) {
@@ -1026,13 +1366,16 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         }
         state.openedSavedCase = payload.case;
         state.activeMode = "saved_case";
+        state.loadedHashCaseId = payload.case.case_id;
         setCaseFeedback(null, null, null);
         renderReportView();
         const targetHash = `#case/${payload.case.case_id}`;
-        if (updateHash && location.hash !== targetHash) {
-          location.hash = targetHash;
-        } else {
-          syncView(true);
+        if (updateHash) {
+          if (location.hash !== targetHash) {
+            location.hash = targetHash;
+          } else {
+            syncView(true);
+          }
         }
       } catch (_err) {
         state.casesErrorMsg = t.errors.server_error;
@@ -1373,10 +1716,7 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         const left = dom("div", "batch-item-main");
         const metaRow = dom("div", "case-card-meta");
 
-        const idLink = dom("a", "case-id-link");
-        idLink.href = `#case/${c.case_id}`;
-        idLink.appendChild(codeLtr(c.case_id));
-        metaRow.appendChild(idLink);
+        metaRow.appendChild(makeCaseLink(c.case_id));
 
         metaRow.appendChild(
           dom("span", `badge-status ${statusBadgeClass(c.status)}`, t.caseStatuses[c.status] || c.status)
@@ -1418,6 +1758,516 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         li.appendChild(top);
         listEl.appendChild(li);
       });
+    }
+
+    async function loadDashboard() {
+      const l = currentLang();
+      const t = I18N[l];
+      state.dashboardErrorMsg = null;
+      try {
+        const resp = await fetch(`/dashboard?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          state.dashboardErrorMsg = (payload && payload.message && payload.message[l]) || t.errors.server_error;
+          renderDashboardView();
+          return;
+        }
+        state.dashboardData = payload;
+        renderDashboardView();
+      } catch (_err) {
+        state.dashboardErrorMsg = t.errors.server_error;
+        renderDashboardView();
+      }
+    }
+
+    function buildTrendChartSvg(buckets) {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "trend-svg");
+      svg.setAttribute("dir", "ltr");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.setAttribute("viewBox", "0 0 640 205");
+
+      const padL = 46;
+      const padR = 24;
+      const padT = 22;
+      const padB = 42;
+      const plotW = 640 - padL - padR;
+      const plotH = 205 - padT - padB;
+      const yForScore = s => padT + plotH * (1 - Math.max(0, Math.min(100, s)) / 100);
+
+      for (const yVal of [0, 25, 60, 100]) {
+        const y = yForScore(yVal);
+        const line = document.createElementNS(SVG_NS, "line");
+        if (yVal === 25) {
+          line.setAttribute("class", "trend-thresh-susp");
+        } else if (yVal === 60) {
+          line.setAttribute("class", "trend-thresh-mal");
+        } else {
+          line.setAttribute("class", "trend-grid-line");
+        }
+        line.setAttribute("x1", String(padL));
+        line.setAttribute("y1", y.toFixed(1));
+        line.setAttribute("x2", String(640 - padR));
+        line.setAttribute("y2", y.toFixed(1));
+        svg.appendChild(line);
+
+        const lbl = document.createElementNS(SVG_NS, "text");
+        lbl.setAttribute("class", "trend-axis-label");
+        lbl.setAttribute("x", String(padL - 8));
+        lbl.setAttribute("y", (y + 4).toFixed(1));
+        lbl.setAttribute("text-anchor", "end");
+        lbl.textContent = String(yVal);
+        svg.appendChild(lbl);
+      }
+
+      if (!Array.isArray(buckets) || buckets.length === 0) {
+        return svg;
+      }
+
+      const coords = buckets.map((b, idx) => {
+        const x = buckets.length === 1
+          ? padL + plotW / 2
+          : padL + (idx / (buckets.length - 1)) * plotW;
+        const y = yForScore(Number(b.average_score) || 0);
+        return { x, y, bucket: b, idx };
+      });
+
+      if (coords.length > 1) {
+        const poly = document.createElementNS(SVG_NS, "polyline");
+        poly.setAttribute("class", "trend-line");
+        poly.setAttribute("points", coords.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(" "));
+        svg.appendChild(poly);
+      }
+
+      const labelStep = Math.max(1, Math.ceil(coords.length / 6));
+      coords.forEach(pt => {
+        const circle = document.createElementNS(SVG_NS, "circle");
+        circle.setAttribute("class", "trend-dot");
+        circle.setAttribute("cx", pt.x.toFixed(1));
+        circle.setAttribute("cy", pt.y.toFixed(1));
+        circle.setAttribute("r", "5");
+        svg.appendChild(circle);
+
+        const valTxt = document.createElementNS(SVG_NS, "text");
+        valTxt.setAttribute("class", "trend-axis-label");
+        valTxt.setAttribute("x", pt.x.toFixed(1));
+        const nearLine = Math.abs((Number(pt.bucket.average_score) || 0) - 60) <= 12;
+        valTxt.setAttribute("y", (nearLine ? pt.y + 18 : Math.max(14, pt.y - 10)).toFixed(1));
+        valTxt.setAttribute("text-anchor", "middle");
+        valTxt.textContent = `${pt.bucket.average_score} (${pt.bucket.case_count})`;
+        svg.appendChild(valTxt);
+
+        if (pt.idx % labelStep === 0 || pt.idx === coords.length - 1) {
+          const dtTxt = document.createElementNS(SVG_NS, "text");
+          dtTxt.setAttribute("class", "trend-axis-label");
+          dtTxt.setAttribute("x", pt.x.toFixed(1));
+          dtTxt.setAttribute("y", String(205 - 14));
+          dtTxt.setAttribute("text-anchor", "middle");
+          dtTxt.textContent = String(pt.bucket.bucket_date || "");
+          svg.appendChild(dtTxt);
+        }
+      });
+
+      return svg;
+    }
+
+    function renderDashboardView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const dp = t.dashboardPage;
+
+      $("dashboard-title").textContent = dp.title;
+      $("dashboard-intro").textContent = dp.intro;
+      $("dashboard-error").textContent = state.dashboardErrorMsg || "";
+      $("dashboard-empty-text").textContent = dp.emptyText;
+      $("dashboard-start-link").textContent = dp.startAnalysisBtn;
+
+      const d = state.dashboardData;
+      const total = d ? (d.total_cases || 0) : 0;
+      if (!d || total === 0) {
+        $("dashboard-empty").hidden = Boolean(state.dashboardErrorMsg);
+        $("dashboard-content").hidden = true;
+        return;
+      }
+
+      $("dashboard-empty").hidden = true;
+      $("dashboard-content").hidden = false;
+
+      const vc = d.verdict_counts || { CLEAN: 0, SUSPICIOUS: 0, MALICIOUS: 0 };
+      const cleanCnt = vc.CLEAN || 0;
+      const suspCnt = vc.SUSPICIOUS || 0;
+      const malCnt = vc.MALICIOUS || 0;
+
+      const kpis = $("dashboard-kpis");
+      kpis.replaceChildren();
+      const addKpi = (cls, labelText, valText, subText) => {
+        const card = dom("div", `kpi-card ${cls}`);
+        card.append(
+          dom("span", "kpi-label", labelText),
+          dom("strong", "kpi-value", String(valText)),
+          dom("span", "kpi-sub", subText)
+        );
+        kpis.appendChild(card);
+      };
+      addKpi("kpi-total", dp.kpiTotal, total, dp.kpiAvgSub(d.average_score ?? 0));
+      addKpi("kpi-clean", dp.kpiClean, cleanCnt, dp.kpiPctSub(cleanCnt, total));
+      addKpi("kpi-suspicious", dp.kpiSuspicious, suspCnt, dp.kpiPctSub(suspCnt, total));
+      addKpi("kpi-malicious", dp.kpiMalicious, malCnt, dp.kpiPctSub(malCnt, total));
+
+      $("dashboard-verdict-bar-label").textContent = dp.verdictBarLabel(cleanCnt, suspCnt, malCnt);
+      const vBar = $("dashboard-verdict-bar");
+      vBar.replaceChildren();
+      [
+        ["verdict-seg-clean", cleanCnt],
+        ["verdict-seg-suspicious", suspCnt],
+        ["verdict-seg-malicious", malCnt]
+      ].forEach(([segCls, cnt]) => {
+        if (cnt > 0) {
+          const seg = dom("div", segCls);
+          seg.style.width = `${(cnt / total) * 100}%`;
+          vBar.appendChild(seg);
+        }
+      });
+
+      const trend = d.trend || {};
+      const buckets = Array.isArray(trend.buckets) ? trend.buckets : [];
+      $("dashboard-trend-heading").textContent = dp.trendHeading;
+      $("dashboard-interval-title").textContent = dp.intervalTitle;
+      $("dashboard-interval-value").textContent =
+        (l === "ar" ? trend.interval_label_ar : trend.interval_label_en) || dp.defaultInterval;
+      $("dashboard-metric-title").textContent = dp.metricTitle;
+      $("dashboard-metric-value").textContent =
+        (l === "ar" ? trend.metric_label_ar : trend.metric_label_en) || dp.defaultMetric;
+
+      const chartWrap = $("dashboard-trend-chart");
+      chartWrap.setAttribute("aria-label", dp.chartAria(buckets.length));
+      chartWrap.replaceChildren(buildTrendChartSvg(buckets));
+
+      const trendTableWrap = $("dashboard-trend-table");
+      trendTableWrap.replaceChildren();
+      if (buckets.length > 0) {
+        const tRows = buckets.map(b => [
+          codeLtr(b.bucket_date),
+          codeLtr(String(b.case_count)),
+          codeLtr(`${b.average_score} / 100`),
+          codeLtr(`${b.max_score} / 100`),
+          codeLtr(`${b.clean_count} / ${b.suspicious_count} / ${b.malicious_count}`)
+        ]);
+        trendTableWrap.appendChild(
+          buildTable(
+            [dp.colBucketDate, dp.colBucketCases, dp.colBucketAvg, dp.colBucketMax, dp.colBucketMix],
+            tRows,
+            [24, 16, 22, 16, 22]
+          )
+        );
+      }
+
+      $("dashboard-top-iocs-heading").textContent = dp.topIocsHeading;
+      $("dashboard-top-iocs-note").textContent = dp.topIocsNote;
+      const topIocsBody = $("dashboard-top-iocs-body");
+      topIocsBody.replaceChildren();
+      const topIndicators = Array.isArray(d.top_indicators) ? d.top_indicators : [];
+      if (topIndicators.length === 0) {
+        topIocsBody.appendChild(dom("p", "", dp.topIocsEmpty));
+      } else {
+        const iocRows = topIndicators.map(item => {
+          const extraCls = item.ioc_type === "url" ? "url-ioc" : item.ioc_type === "sha256" ? "hash" : "";
+          const relWrap = dom("div", "related-cases-wrap");
+          (Array.isArray(item.related_cases) ? item.related_cases : []).forEach(rc => {
+            relWrap.appendChild(makeCaseLink(rc.case_id));
+          });
+          return [
+            t.iocTypeLabels[item.ioc_type] || item.ioc_type,
+            codeLtr(item.ioc_value_defanged, extraCls),
+            codeLtr(String(item.case_count)),
+            relWrap
+          ];
+        });
+        topIocsBody.appendChild(
+          buildTable([dp.colIocType, dp.colIocVal, dp.colDistinctCases, dp.colRelatedCases], iocRows, [16, 40, 16, 28])
+        );
+      }
+
+      $("dashboard-recent-cases-heading").textContent = dp.recentHeading;
+      const recentList = $("dashboard-recent-cases-list");
+      recentList.replaceChildren();
+      const recentCases = Array.isArray(d.recent_cases) ? d.recent_cases : [];
+      recentCases.forEach(c => {
+        const li = dom("li", "batch-item");
+        const main = dom("div", "batch-item-main");
+        const meta = dom("div", "batch-item-meta");
+        meta.appendChild(makeCaseLink(c.case_id));
+        const vCls = c.verdict === "MALICIOUS" ? "badge-mismatch" : c.verdict === "SUSPICIOUS" ? "badge-unverified" : "badge-neutral";
+        meta.appendChild(dom("span", `badge-status ${vCls}`, c.verdict));
+        meta.appendChild(codeLtr(`${c.score} / ${c.max_score || 100}`));
+        meta.appendChild(dom("span", `badge-status ${statusBadgeClass(c.status)}`, t.caseStatuses[c.status] || c.status));
+        main.appendChild(meta);
+        const subMeta = dom("div", "batch-item-meta");
+        subMeta.append(codeLtr(c.filename), codeLtr(c.created_at));
+        main.appendChild(subMeta);
+
+        const actions = dom("div", "batch-item-actions");
+        const openBtn = dom("button", "secondary-btn", dp.openCaseBtn);
+        openBtn.type = "button";
+        openBtn.onclick = () => openSavedCaseById(c.case_id, true);
+        actions.appendChild(openBtn);
+        li.append(main, actions);
+        recentList.appendChild(li);
+      });
+    }
+
+    function updateIocExportLinks() {
+      const makeHref = fmt => {
+        const p = new URLSearchParams();
+        p.set("format", fmt);
+        if (state.iocsFilters.q) p.set("q", state.iocsFilters.q);
+        if (state.iocsFilters.type) p.set("type", state.iocsFilters.type);
+        return `/iocs/export?${p.toString()}`;
+      };
+      $("iocs-export-csv").href = makeHref("csv");
+      $("iocs-export-json").href = makeHref("json");
+    }
+
+    async function loadIocsInventory() {
+      const l = currentLang();
+      const t = I18N[l];
+      state.iocsErrorMsg = null;
+      updateIocExportLinks();
+
+      const params = new URLSearchParams();
+      if (state.iocsFilters.q) params.set("q", state.iocsFilters.q);
+      if (state.iocsFilters.type) params.set("type", state.iocsFilters.type);
+      params.set("lang", l);
+
+      try {
+        const resp = await fetch(`/iocs?${params.toString()}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          state.iocsErrorMsg = (payload && payload.message && payload.message[l]) || t.errors.server_error;
+          renderIocsView();
+          return;
+        }
+        state.iocsListing = {
+          total_distinct_iocs: payload.total_distinct_iocs || 0,
+          matched_count: payload.matched_count || 0,
+          items: Array.isArray(payload.items) ? payload.items : []
+        };
+        renderIocsView();
+      } catch (_err) {
+        state.iocsErrorMsg = t.errors.server_error;
+        renderIocsView();
+      }
+    }
+
+    function renderIocsView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const ip = t.iocsPage;
+
+      $("iocs-title").textContent = ip.title;
+      $("iocs-intro").textContent = ip.intro;
+      $("iocs-search-label").textContent = ip.searchLabel;
+      $("iocs-search").placeholder = ip.searchPlaceholder;
+      $("iocs-search").value = state.iocsFilters.q;
+
+      $("iocs-type-filter-label").textContent = ip.typeFilterLabel;
+      const tpSel = $("iocs-type-filter");
+      tpSel.replaceChildren();
+      tpSel.appendChild(new Option(ip.allTypes, "", false, state.iocsFilters.type === ""));
+      ["url", "domain", "ip", "sha256"].forEach(tpVal => {
+        tpSel.appendChild(
+          new Option(`${t.iocTypeLabels[tpVal] || tpVal} (${tpVal})`, tpVal, false, state.iocsFilters.type === tpVal)
+        );
+      });
+
+      $("iocs-apply-btn").textContent = ip.applyBtn;
+      $("iocs-reset-btn").textContent = ip.resetBtn;
+      $("iocs-export-csv").textContent = ip.exportCsvBtn;
+      $("iocs-export-json").textContent = ip.exportJsonBtn;
+      updateIocExportLinks();
+
+      $("iocs-count-summary").textContent = ip.countSummary(
+        state.iocsListing.matched_count,
+        state.iocsListing.total_distinct_iocs
+      );
+      $("iocs-error").textContent = state.iocsErrorMsg || "";
+
+      const emptyEl = $("iocs-empty");
+      const cardEl = $("iocs-table-card");
+      const wrapEl = $("iocs-table-wrap");
+      wrapEl.replaceChildren();
+
+      if (state.iocsListing.items.length === 0) {
+        cardEl.hidden = true;
+        emptyEl.hidden = Boolean(state.iocsErrorMsg);
+        emptyEl.textContent = state.iocsListing.total_distinct_iocs === 0 ? ip.emptyDatabase : ip.emptyFiltered;
+        return;
+      }
+
+      emptyEl.hidden = true;
+      cardEl.hidden = false;
+      $("iocs-table-heading").textContent = ip.tableHeading;
+      $("iocs-inert-note").textContent = ip.inertNote;
+
+      const rows = state.iocsListing.items.map(item => {
+        const extraCls = item.ioc_type === "url" ? "url-ioc" : item.ioc_type === "sha256" ? "hash" : "";
+        const relWrap = dom("div", "related-cases-wrap");
+        (Array.isArray(item.related_cases) ? item.related_cases : []).forEach(rc => {
+          relWrap.appendChild(makeCaseLink(rc.case_id, `(${rc.score}/100)`));
+        });
+        return [
+          dom("span", "badge-status badge-neutral", t.iocTypeLabels[item.ioc_type] || item.ioc_type),
+          codeLtr(item.ioc_value_defanged, extraCls),
+          codeLtr(String(item.case_count)),
+          relWrap
+        ];
+      });
+      wrapEl.appendChild(
+        buildTable([ip.colType, ip.colIndicator, ip.colCaseCount, ip.colCases], rows, [15, 43, 13, 29])
+      );
+    }
+
+    let reportsLoadSeq = 0;
+
+    async function selectReportCase(caseId) {
+      const l = currentLang();
+      const t = I18N[l];
+      const seq = ++reportsLoadSeq;
+      state.reportsSelectedCaseId = caseId || "";
+      if (!caseId) {
+        state.reportsSelectedDetail = null;
+        renderReportsView();
+        return;
+      }
+      if (!state.reportsSelectedDetail || state.reportsSelectedDetail.case_id !== caseId) {
+        state.reportsSelectedDetail = null;
+      }
+      renderReportsView();
+      try {
+        const resp = await fetch(`/cases/${encodeURIComponent(caseId)}?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (seq !== reportsLoadSeq) return;
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          state.reportsErrorMsg = (payload && payload.message && payload.message[l]) || t.errors.case_not_found;
+          state.reportsSelectedDetail = null;
+          renderReportsView();
+          return;
+        }
+        state.reportsSelectedDetail = payload.case;
+        renderReportsView();
+      } catch (_err) {
+        if (seq !== reportsLoadSeq) return;
+        state.reportsErrorMsg = t.errors.server_error;
+        renderReportsView();
+      }
+    }
+
+    async function loadReportsPage() {
+      const l = currentLang();
+      const t = I18N[l];
+      state.reportsErrorMsg = null;
+      try {
+        const resp = await fetch(`/cases?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          state.reportsErrorMsg = (payload && payload.message && payload.message[l]) || t.errors.server_error;
+          renderReportsView();
+          return;
+        }
+        const cases = Array.isArray(payload.cases) ? payload.cases : [];
+        state.reportsCases = cases;
+        if (cases.length === 0) {
+          state.reportsSelectedCaseId = "";
+          state.reportsSelectedDetail = null;
+          renderReportsView();
+          return;
+        }
+        const stillExists = cases.some(c => c.case_id === state.reportsSelectedCaseId);
+        const preferredId = stillExists
+          ? state.reportsSelectedCaseId
+          : (state.openedSavedCase && cases.some(c => c.case_id === state.openedSavedCase.case_id))
+            ? state.openedSavedCase.case_id
+            : cases[0].case_id;
+        await selectReportCase(preferredId);
+      } catch (_err) {
+        state.reportsErrorMsg = t.errors.server_error;
+        renderReportsView();
+      }
+    }
+
+    function renderReportsView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const rp = t.reportsPage;
+
+      $("reports-title").textContent = rp.title;
+      $("reports-intro").textContent = rp.intro;
+      $("reports-error").textContent = state.reportsErrorMsg || "";
+      $("reports-empty-text").textContent = rp.emptyText;
+      $("reports-start-link").textContent = rp.startAnalysisBtn;
+
+      const preview = $("reports-preview");
+      preview.replaceChildren();
+
+      if (!state.reportsCases || state.reportsCases.length === 0) {
+        $("reports-empty").hidden = Boolean(state.reportsErrorMsg);
+        $("reports-controls-card").hidden = true;
+        if (activeRouteName() === "reports") {
+          document.title = t.pageTitle;
+        }
+        return;
+      }
+
+      $("reports-empty").hidden = true;
+      $("reports-controls-card").hidden = false;
+      $("reports-select-label").textContent = rp.selectLabel;
+      $("reports-export-json").textContent = rp.exportJsonBtn;
+      $("reports-print-btn").textContent = rp.printReportBtn;
+      $("reports-open-case-btn").textContent = rp.openWorkspaceBtn;
+      $("reports-print-hint").textContent = rp.printHint;
+
+      const sel = $("reports-case-select");
+      sel.replaceChildren();
+      state.reportsCases.forEach(c => {
+        const label = `${c.case_id} · ${c.filename} · ${c.verdict} (${c.score}/${c.max_score || 100})`;
+        sel.appendChild(new Option(label, c.case_id, false, c.case_id === state.reportsSelectedCaseId));
+      });
+
+      const detail = state.reportsSelectedDetail;
+      const metaBar = $("reports-meta-bar");
+      metaBar.replaceChildren();
+      if (!detail || !detail.evidence) {
+        $("reports-export-json").href = "#";
+        return;
+      }
+
+      $("reports-export-json").href = `/cases/${encodeURIComponent(detail.case_id)}/export?format=json`;
+      metaBar.append(
+        dom("strong", "", rp.metaCasePrefix),
+        makeCaseLink(detail.case_id),
+        dom("small", "", rp.metaOrigScore),
+        codeLtr(`${detail.score} / ${detail.max_score || 100}`),
+        dom("small", "", rp.metaAnalyzedAt),
+        codeLtr(detail.analyzed_at || detail.evidence.analyzed_at || ""),
+        dom("small", "", rp.metaPolicy),
+        codeLtr(detail.policy_id || ""),
+        dom("span", `badge-status ${statusBadgeClass(detail.status)}`, t.caseStatuses[detail.status] || detail.status)
+      );
+
+      preview.appendChild(buildStructuredReportDom(detail.evidence, l, detail));
+      if (activeRouteName() === "reports") {
+        const stem = String(detail.filename || "report").replace(/\.(eml|pdf)$/i, "");
+        document.title = `${t.reportTitlePrefix} - ${detail.case_id} - ${stem} (${l.toUpperCase()})`;
+      }
     }
 
     function renderBatchPanel() {
@@ -2017,46 +2867,82 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 
     function activeRouteName() {
       const h = location.hash || "";
+      if (h === "#dashboard") return "dashboard";
       if (h === "#cases") return "cases";
+      if (h === "#iocs") return "iocs";
+      if (h === "#reports") return "reports";
       if (h === "#result" || h.startsWith("#case/")) return "result";
       return "analysis";
+    }
+
+    function routeHeadingId(route) {
+      if (route === "dashboard") return "dashboard-title";
+      if (route === "cases") return "cases-title";
+      if (route === "iocs") return "iocs-title";
+      if (route === "reports") return "reports-title";
+      if (route === "result") return "result-title";
+      return "title";
+    }
+
+    function routeNavLinkId(route) {
+      if (route === "dashboard") return "dashboard-link";
+      if (route === "cases") return "cases-link";
+      if (route === "iocs") return "iocs-link";
+      if (route === "reports") return "reports-link";
+      if (route === "result") return "result-link";
+      return "analysis-link";
     }
 
     function syncView(focusHeading = false) {
       const h = location.hash || "";
       if (h.startsWith("#case/")) {
         const cid = decodeURIComponent(h.slice(6));
-        if (!state.openedSavedCase || state.openedSavedCase.case_id !== cid || state.activeMode !== "saved_case") {
+        if (state.loadedHashCaseId !== cid) {
           openSavedCaseById(cid, false);
         }
+      } else {
+        state.loadedHashCaseId = null;
       }
+
       const route = activeRouteName();
+      document.body.dataset.route = route;
+      $("dashboard-view").hidden = route !== "dashboard";
       $("analysis-view").hidden = route !== "analysis";
       $("result-view").hidden = route !== "result";
       $("cases-view").hidden = route !== "cases";
+      $("iocs-view").hidden = route !== "iocs";
+      $("reports-view").hidden = route !== "reports";
 
-      ["analysis-link", "result-link", "cases-link"].forEach(linkId => {
+      ["dashboard-link", "analysis-link", "result-link", "cases-link", "iocs-link", "reports-link"].forEach(linkId => {
         $(linkId).removeAttribute("aria-current");
       });
-      $(route === "cases" ? "cases-link" : route === "result" ? "result-link" : "analysis-link").setAttribute("aria-current", "page");
+      $(routeNavLinkId(route)).setAttribute("aria-current", "page");
 
-      if (route === "cases") {
+      if (route === "dashboard") {
+        loadDashboard();
+      } else if (route === "cases") {
         loadCasesList();
+      } else if (route === "iocs") {
+        loadIocsInventory();
+      } else if (route === "reports") {
+        loadReportsPage();
       } else {
         renderBatchPanel();
+        if (route === "result") {
+          renderReportView();
+        }
       }
 
       if (focusHeading) {
         document.querySelector("aside").classList.remove("expanded");
         $("menu").setAttribute("aria-expanded", "false");
-        $(route === "cases" ? "cases-title" : route === "result" ? "result-title" : "title").focus();
+        $(routeHeadingId(route)).focus();
       }
     }
     window.addEventListener("hashchange", () => syncView(true));
     document.querySelector(".skip").onclick = event => {
       event.preventDefault();
-      const route = activeRouteName();
-      $(route === "cases" ? "cases-title" : route === "result" ? "result-title" : "title").focus();
+      $(routeHeadingId(activeRouteName())).focus();
     };
 
     function renderReportView() {
@@ -2068,18 +2954,31 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       $("empty-result").hidden = Boolean(ctx && ctx.report);
       const container = $("results");
       container.replaceChildren();
+      const exportLink = $("result-export-json");
       if (!ctx || !ctx.report) {
         $("report-toolbar").hidden = true;
         $("case-workspace").hidden = true;
-        document.title = t.pageTitle;
+        exportLink.hidden = true;
+        if (activeRouteName() !== "reports") {
+          document.title = t.pageTitle;
+        }
         return;
       }
       updateSaveCaseButton(ctx);
+      if (ctx.savedCase && ctx.savedCase.case_id) {
+        exportLink.hidden = false;
+        exportLink.textContent = t.exportCaseJsonBtn;
+        exportLink.href = `/cases/${encodeURIComponent(ctx.savedCase.case_id)}/export?format=json`;
+      } else {
+        exportLink.hidden = true;
+      }
       renderCaseWorkspace(ctx.savedCase);
       container.appendChild(buildStructuredReportDom(ctx.report, l, ctx.savedCase));
       $("report-toolbar").hidden = false;
-      const stem = String(ctx.report.filename || "report").replace(/\.(eml|pdf)$/i, "");
-      document.title = `${t.reportTitlePrefix} - ${stem} (${l.toUpperCase()})`;
+      if (activeRouteName() !== "reports") {
+        const stem = String(ctx.report.filename || "report").replace(/\.(eml|pdf)$/i, "");
+        document.title = `${t.reportTitlePrefix} - ${stem} (${l.toUpperCase()})`;
+      }
     }
 
     function applyLanguage() {
@@ -2107,8 +3006,11 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       renderSelectedSource();
       renderStatus();
       renderBatchPanel();
+      renderDashboardView();
       renderReportView();
       renderCasesView();
+      renderIocsView();
+      renderReportsView();
     }
 
     async function analyzeSingleItem(item) {
@@ -2396,6 +3298,34 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       $("cases-verdict-filter").value = "";
       $("cases-tag-filter").value = "";
       loadCasesList();
+    };
+
+    function applyIocFiltersFromInputs() {
+      state.iocsFilters.q = $("iocs-search").value.trim();
+      state.iocsFilters.type = $("iocs-type-filter").value;
+      loadIocsInventory();
+    }
+    $("iocs-apply-btn").onclick = () => applyIocFiltersFromInputs();
+    $("iocs-search").onkeydown = event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        applyIocFiltersFromInputs();
+      }
+    };
+    $("iocs-type-filter").onchange = () => applyIocFiltersFromInputs();
+    $("iocs-reset-btn").onclick = () => {
+      state.iocsFilters = { q: "", type: "" };
+      $("iocs-search").value = "";
+      $("iocs-type-filter").value = "";
+      loadIocsInventory();
+    };
+
+    $("reports-case-select").onchange = () => selectReportCase($("reports-case-select").value);
+    $("reports-print-btn").onclick = () => window.print();
+    $("reports-open-case-btn").onclick = () => {
+      if (state.reportsSelectedCaseId) {
+        openSavedCaseById(state.reportsSelectedCaseId, true);
+      }
     };
 
     applyLanguage();

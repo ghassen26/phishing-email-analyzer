@@ -23,6 +23,7 @@ from phishing_analyzer.case_store import (
     CASE_ID_RE,
     CaseStore,
     CaseStoreError,
+    format_iocs_csv,
     serialize_policy_snapshot,
 )
 from phishing_analyzer.cli import InputValidationError, _verify_looks_like_email
@@ -206,6 +207,14 @@ ERROR_MESSAGES: dict[str, tuple[str, str]] = {
         "Raw upload or attachment bytes are never persisted to the case database.",
         "لا يُسمح بحفظ الملفات الخام أو بايتات المرفقات داخل قاعدة بيانات القضايا.",
     ),
+    "invalid_ioc_type": (
+        "Invalid IOC type filter. Allowed values are url, domain, ip, or sha256.",
+        "نوع المؤشر غير صالح. القيم المسموح بها: url أو domain أو ip أو sha256.",
+    ),
+    "invalid_export_format": (
+        "Invalid export format. Allowed values are csv or json.",
+        "تنسيق التصدير غير صالح. القيم المسموح بها: csv أو json.",
+    ),
     "server_error": (
         "Unable to complete local analysis. Verify the local server is running on 127.0.0.1.",
         "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1.",
@@ -285,8 +294,11 @@ code.ltr.hash,code.ltr.url-ioc{word-break:break-all}
 small{color:#46615f}
 @page{size:A4 portrait;margin:11mm 13mm}
 @media print{
-  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#analysis-view,#cases-view,.no-print{display:none!important}
-  #result-view{display:block!important}
+  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#dashboard-view,#analysis-view,#cases-view,#iocs-view,.no-print{display:none!important}
+  body:not([data-route="reports"]) #result-view{display:block!important}
+  body:not([data-route="reports"]) #reports-view{display:none!important}
+  body[data-route="reports"] #result-view{display:none!important}
+  body[data-route="reports"] #reports-view{display:block!important}
   html,body{background:#fff!important;color:#111!important;font-size:9.5pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
   section.report-card{background:#fff!important;color:#111!important;border:1px solid #cfd8d6!important;border-radius:6px!important;padding:10px 12px!important;margin:0 0 8px 0!important;box-shadow:none!important}
@@ -717,12 +729,22 @@ class Handler(BaseHTTPRequestHandler):
         assert isinstance(self.server, LocalHTTPServer)
         return self.server
 
-    def reply(self, code: int, data: bytes, mime: str) -> None:
+    def reply(
+        self,
+        code: int,
+        data: bytes,
+        mime: str,
+        *,
+        download_filename: str | None = None,
+    ) -> None:
         self.send_response(code)
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        if download_filename:
+            safe_disp = "".join(ch for ch in download_filename if ch.isalnum() or ch in ("-", "_", "."))
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_disp}"')
         self.send_header("Content-Length", str(len(data)))
         if getattr(self, "close_connection", False):
             self.send_header("Connection", "close")
@@ -752,22 +774,43 @@ class Handler(BaseHTTPRequestHandler):
         port = getattr(self.server, "server_port", PORT)
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
+    def _drain_small_body_for_clean_close(self) -> None:
+        """Drain bounded <=64 KiB request bodies before closing rejected sockets so Winsock avoids TCP RST."""
+        if self.headers.get("Transfer-Encoding") is not None:
+            return
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            return
+        try:
+            size = int(raw_len)
+        except ValueError:
+            return
+        if 0 < size <= MAX_JSON_BODY_BYTES:
+            try:
+                self.rfile.read(size)
+            except OSError:
+                pass
+
     def _verify_mutation_security(self) -> None:
         """Enforce strict local Host, explicit matching Origin, Sec-Fetch-Site, and CSRF token."""
         if not self.local():
+            self._drain_small_body_for_clean_close()
             self.close_connection = True
             raise WebInputError("origin_forbidden", 403)
         host = self.headers.get("Host", "")
         origin = self.headers.get("Origin")
         if origin != f"http://{host}":
+            self._drain_small_body_for_clean_close()
             self.close_connection = True
             raise WebInputError("origin_forbidden", 403)
         sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
         if sec_site and sec_site != "same-origin":
+            self._drain_small_body_for_clean_close()
             self.close_connection = True
             raise WebInputError("origin_forbidden", 403)
         provided_csrf = self.headers.get("X-CSRF-Token") or ""
         if not provided_csrf or not hmac.compare_digest(provided_csrf, self.app_server.csrf_token):
+            self._drain_small_body_for_clean_close()
             self.close_connection = True
             raise WebInputError("csrf_invalid", 403)
 
@@ -827,6 +870,49 @@ class Handler(BaseHTTPRequestHandler):
             if route.path == "/session":
                 self.reply_json(200, {"ok": True, "csrf_token": self.app_server.csrf_token})
                 return
+            if route.path == "/dashboard":
+                summary = self.app_server.case_store.get_dashboard_summary()
+                self.reply_json(200, {"ok": True, **summary})
+                return
+            if route.path == "/iocs":
+                inv = self.app_server.case_store.list_iocs(
+                    query=qs.get("q", [""])[0],
+                    ioc_type=qs.get("type", [""])[0],
+                )
+                self.reply_json(200, {"ok": True, **inv})
+                return
+            if route.path == "/iocs/export":
+                fmt = qs.get("format", ["csv"])[0].strip().lower()
+                if fmt not in ("csv", "json"):
+                    raise WebInputError("invalid_export_format", 400)
+                q_val = qs.get("q", [""])[0]
+                tp_val = qs.get("type", [""])[0]
+                inv = self.app_server.case_store.list_iocs(query=q_val, ioc_type=tp_val)
+                if fmt == "csv":
+                    items_list = inv["items"]
+                    assert isinstance(items_list, list)
+                    csv_bytes = format_iocs_csv(items_list).encode("utf-8")
+                    self.reply(
+                        200,
+                        csv_bytes,
+                        "text/csv; charset=utf-8",
+                        download_filename="phishing_triage_iocs.csv",
+                    )
+                    return
+                export_json = {
+                    "ok": True,
+                    "schema_version": "1.0",
+                    "exported_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%d %H:%M:%S UTC (+00:00)"),
+                    "filters": {"q": q_val.strip(), "type": tp_val.strip().lower()},
+                    **inv,
+                }
+                self.reply(
+                    200,
+                    json.dumps(export_json, indent=2, ensure_ascii=False).encode("utf-8"),
+                    "application/json; charset=utf-8",
+                    download_filename="phishing_triage_iocs.json",
+                )
+                return
             if route.path == "/cases":
                 listing = self.app_server.case_store.list_cases(
                     query=qs.get("q", [""])[0],
@@ -837,7 +923,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply_json(200, {"ok": True, **listing})
                 return
             if route.path.startswith("/cases/"):
-                case_id = unquote(route.path.removeprefix("/cases/")).strip("/")
+                tail = unquote(route.path.removeprefix("/cases/")).strip("/")
+                if tail.endswith("/export"):
+                    case_id = tail.removesuffix("/export").strip("/")
+                    if not CASE_ID_RE.match(case_id):
+                        raise CaseStoreError("case_not_found", 404)
+                    fmt = qs.get("format", ["json"])[0].strip().lower()
+                    if fmt != "json":
+                        raise WebInputError("invalid_export_format", 400)
+                    snapshot = self.app_server.case_store.export_case_snapshot(case_id)
+                    self.reply(
+                        200,
+                        json.dumps(snapshot, indent=2, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8",
+                        download_filename=f"{case_id}_report.json",
+                    )
+                    return
+                case_id = tail
                 if not CASE_ID_RE.match(case_id):
                     raise CaseStoreError("case_not_found", 404)
                 detail = self.app_server.case_store.get_case(case_id)
