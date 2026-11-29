@@ -186,6 +186,8 @@ def parse_eml_bytes(
         attachments=attachments,
         is_truncated=bool(truncation_reasons),
         truncation_reasons=truncation_reasons,
+        is_pdf_document=False,
+        source_format="eml",
     )
 
 

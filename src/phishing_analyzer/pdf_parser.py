@@ -204,6 +204,7 @@ def parse_pdf_bytes(raw_bytes: bytes, *, source_name: str = "document.pdf") -> P
         is_truncated=bool(truncation_reasons),
         truncation_reasons=tuple(truncation_reasons),
         is_pdf_document=True,
+        source_format="pdf",
     )
 
 

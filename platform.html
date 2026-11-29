@@ -7,16 +7,20 @@
   <style>/*THEME*/
 :root {
   --canvas:#f1f5f3; --surface:#ffffff; --ink:#183732; --muted:#48645d;
-  --line:#a2b5af; --accent:#145e50; --on-accent:#ffffff; --focus:#00725e;
+  --line:#96aba4; --accent:#145e50; --on-accent:#ffffff; --focus:#00725e;
   --rail:#0e332e; --rail-text:#e9f5ef; --rail-muted:#b3cbc3;
+  --code-bg:#eef4f2; --code-ink:#14322d; --code-line:#9ab0a9;
+  --gauge-track:#738882; --gauge-clean:#50626f; --gauge-suspicious:#9e5a00; --gauge-malicious:#b92c28;
   --space-1:.5rem; --space-2:1rem; --space-3:1.5rem; --space-4:2rem;
-  --font-ui:"Segoe UI",Tahoma,Arial,sans-serif; --font-code:Consolas,monospace;
+  --font-ui:"Segoe UI",Tahoma,Arial,sans-serif; --font-code:Consolas,"Courier New",monospace;
 }
 html[data-theme="dark"] {
   --canvas:#101d1b; --surface:#192c28; --ink:#e3f2ea; --muted:#b4cbc1;
   --line:#647e73; --accent:#a5e4c9; --on-accent:#11352a; --focus:#8ee2be;
+  --code-bg:#101f1c; --code-ink:#e6f4ed; --code-line:#647e73;
+  --gauge-track:#6d887e; --gauge-clean:#aebec9; --gauge-suspicious:#f2b24c; --gauge-malicious:#f48986;
 }
-.skip {position:absolute;inset-inline-start:1rem;top:-10rem;z-index:5;background:white;color:#153b34;padding:12px}
+.skip {position:absolute;inset-inline-start:1rem;top:-10rem;z-index:5;background:#ffffff;color:#153b34;padding:12px;border:2px solid #145e50;border-radius:6px;font-weight:600}
 .skip:focus {top:6px}
 @media screen {
   body{display:grid;grid-template-columns:15rem minmax(0,1fr);min-height:100vh;font-family:var(--font-ui);background:var(--canvas);color:var(--ink)}
@@ -31,34 +35,81 @@ html[data-theme="dark"] {
   .workspace,main{min-width:0} header{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);padding:10px clamp(16px,4vw,56px);flex-wrap:wrap}
   .tools{display:flex;align-items:center;gap:8px}.offline{font-size:.9rem;font-weight:600}.offline::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-inline-end:8px}
   main{max-width:1180px;margin:0 auto;padding:clamp(20px,4vw,56px)}
-  h1,h2,h3,.score-box,.hero-intro{color:var(--ink)} h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.035em}
-  .hero-intro{margin:0 0 var(--space-4)}.hero-intro p,small,.toolbar-hint,.score-sub,.meta-item span,.rule-id{color:var(--muted)}
+  h1,h2,h3,.score-box,.hero-intro{color:var(--ink)} h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.03em}
+  .hero-intro{margin:0 0 var(--space-3)}.hero-intro p,small,.toolbar-hint,.score-sub,.meta-item span,.rule-id{color:var(--muted)}
   .panel{padding:0;border:0;background:transparent}
   .control-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-2)}
-  .upload-box,.sample-box,section.report-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
+  .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
   .upload-box .actions{margin:1rem 0}.sample-box .actions{display:grid}
   button,select,.picker{min-height:44px}
   button{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled){filter:brightness(.92);background:var(--accent)}
-  select,#theme,.picker,button.sample-btn{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
-  button.sample-btn{display:grid;gap:0;text-align:start;width:100%}button.sample-btn.active,button.sample-btn:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
+  select,#theme,.picker,button.sample-btn,button.secondary-btn,button.session-pill{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  button.sample-btn{display:grid;gap:2px;text-align:start;width:100%}
+  button.sample-btn.active,button.sample-btn:hover:not(:disabled),button.secondary-btn:hover:not(:disabled),button.session-pill:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
+  button.session-pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   .picker{display:inline-flex;align-items:center;position:relative;padding:8px 15px;border-radius:8px;font-weight:600;cursor:pointer}
   .picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
   :focus-visible,.picker:focus-within{outline:3px solid var(--focus);outline-offset:3px}aside :focus-visible{outline-color:#b9efda}
-  .source-bar,.meta-grid,th,code.ltr{background:var(--surface);color:var(--ink)}
-  .source-bar{border-inline-start:3px solid var(--accent);margin-top:var(--space-2)}
-  code.ltr{font-family:var(--font-code)}.report-card{overflow-wrap:anywhere}
+  .source-bar,.meta-grid,th{background:var(--canvas);color:var(--ink);border-color:var(--line)}
+  td,.kv-list li{border-color:var(--line)}
+  .source-bar{border:1px solid var(--line);border-inline-start:4px solid var(--accent);margin-top:var(--space-2)}
+  code.ltr{font-family:var(--font-code);background:var(--code-bg);color:var(--code-ink);border:1px solid var(--code-line)}
+  .report-card{overflow-wrap:anywhere}
+
+  html[data-theme="dark"] .verdict-clean .verdict-badge,
+  html[data-theme="dark"] .badge-neutral{background:#24323b;color:#dde7ee;border-color:#8296a4}
+  html[data-theme="dark"] .verdict-suspicious .verdict-badge,
+  html[data-theme="dark"] .badge-unverified{background:#3b290c;color:#fde2b2;border-color:#d89b3c}
+  html[data-theme="dark"] .verdict-malicious .verdict-badge,
+  html[data-theme="dark"] .badge-mismatch{background:#3f1818;color:#fdd8d7;border-color:#df7774}
+  html[data-theme="dark"] .badge-verified{background:#143629;color:#d1f4e3;border-color:#65b892}
+  html[data-theme="dark"] .callout-offline,
+  html[data-theme="dark"] .status-progress{background:#152b3b;color:#dbeeff;border-inline-start-color:#6bb2f0}
+  html[data-theme="dark"] .callout-warn{background:#36270e;color:#fce3b6;border-inline-start-color:#e3a23b}
+  html[data-theme="dark"] .callout-danger,
+  html[data-theme="dark"] .status-error{background:#3b1717;color:#fdd9d8;border-inline-start-color:#e4716e}
+  html[data-theme="dark"] .callout-ok{background:#143326;color:#d3f5e4;border-inline-start-color:#5fc295}
+  html[data-theme="dark"] .report-hero.verdict-clean{border-top-color:#8296a4}
+  html[data-theme="dark"] .report-hero.verdict-suspicious{border-top-color:#e3a23b}
+  html[data-theme="dark"] .report-hero.verdict-malicious{border-top-color:#e4716e}
 
   @media(max-width:1050px){.control-grid{grid-template-columns:1fr}}
-  @media(max-width:740px){body{display:block}aside{padding:8px 16px}.brand{margin:0}.rail-head{display:flex;align-items:center;justify-content:space-between}nav{margin-top:8px}aside:not(.expanded) nav{display:none}header{padding:8px 16px}main{padding:20px 16px}.meta-grid{grid-template-columns:1fr}.upload-box,.sample-box,section.report-card{padding:16px}}
+  @media(max-width:740px){body{display:block}aside{padding:8px 16px}.brand{margin:0}.rail-head{display:flex;align-items:center;justify-content:space-between}nav{margin-top:8px}aside:not(.expanded) nav{display:none}header{padding:8px 16px}main{padding:20px 16px}.meta-grid{grid-template-columns:1fr}.upload-box,.sample-box,.batch-panel,section.report-card,.session-switcher{padding:16px}.verdict-row{flex-direction:column;align-items:flex-start}.batch-item{flex-direction:column;align-items:stretch}}
   @media(min-width:741px){#menu{display:none}}
 }
 @media print{.skip,aside,.no-print{display:none!important}.workspace{display:block}}
 .icon{width:1.3rem;height:1.3rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .drop-zone{display:grid;place-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:2px dashed var(--muted);background:var(--canvas);border-radius:8px}
-.drop-zone.dragging{outline:3px solid var(--focus)}
+.drop-zone.dragging{outline:3px solid var(--focus);border-color:var(--focus)}
 .report-hero.verdict-clean{border-top-color:#6b7882}
 .verdict-clean .verdict-badge{background:#e9eef2;color:#344452;border-color:#768491}
 .verdict-badge .icon{margin-inline-end:.4rem}
+.gauge-panel{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gauge-svg{width:148px;height:86px;flex:none;overflow:visible}
+.gauge-track{fill:none;stroke:var(--gauge-track);stroke-width:11;stroke-linecap:round}
+.gauge-fill{fill:none;stroke:var(--gauge-clean);stroke-width:11;stroke-linecap:round}
+.gauge-fill.verdict-clean{stroke:var(--gauge-clean)}
+.gauge-fill.verdict-suspicious{stroke:var(--gauge-suspicious)}
+.gauge-fill.verdict-malicious{stroke:var(--gauge-malicious)}
+.gauge-tick{stroke:var(--surface);stroke-width:2.2}
+.gauge-readout{min-width:130px}
+.batch-panel{margin-top:var(--space-3)}
+.batch-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.batch-head h2{margin:0}
+.batch-meter{width:100%;height:10px;background:var(--canvas);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:8px 0 14px}
+.batch-meter-bar{height:100%;background:var(--accent);transition:width .2s ease}
+.batch-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.batch-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--canvas)}
+.batch-item-main{min-width:0;display:grid;gap:4px}
+.batch-item-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.batch-item-error{color:var(--ink);font-size:13px;margin-top:2px}
+.batch-item-actions{display:flex;align-items:center;gap:8px;flex:none}
+.session-switcher{margin:0 0 14px;padding:12px 16px}
+.session-switcher-label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px}
+.session-pills{display:flex;flex-wrap:wrap;gap:8px}
+.session-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;font-size:13px}
+.header-source-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.empty-state-box{color:var(--muted)}
 [hidden]{display:none!important}</style>
 </head>
 <body>
@@ -95,8 +146,8 @@ html[data-theme="dark"] {
       <div class="control-grid">
         <div class="upload-box">
           <h2 id="upload-heading"></h2>
-          <div id="drop-zone" class="drop-zone"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6"/></svg><strong data-en="Drop one EML or PDF here" data-ar="أفلت ملف EML أو PDF واحدًا هنا"></strong>
-            <label class="picker"><span data-en="Choose file" data-ar="اختر ملفًا"></span><input id="file" type="file" accept=".eml,.pdf,message/rfc822,application/pdf"></label></div>
+          <div id="drop-zone" class="drop-zone"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6"/></svg><strong data-en="Drop .eml or .pdf files here" data-ar="أفلت ملفات EML أو PDF هنا"></strong>
+            <label class="picker"><span data-en="Choose files" data-ar="اختر ملفات"></span><input id="file" type="file" multiple accept=".eml,.pdf,message/rfc822,application/pdf"></label></div>
           <div class="actions"><button id="analyze" type="button" disabled></button>
           </div>
           <small id="limit"></small>
@@ -117,23 +168,46 @@ html[data-theme="dark"] {
 
     <p id="status" class="status-msg no-print" role="status" aria-live="polite"></p>
 
+    <div id="batch-panel" class="batch-panel no-print" hidden>
+      <div class="batch-head">
+        <h2 id="batch-heading"></h2>
+        <small id="batch-summary" aria-live="polite"></small>
+      </div>
+      <div class="batch-meter" aria-hidden="true"><div id="batch-meter-bar" class="batch-meter-bar" style="width:0%"></div></div>
+      <ul id="batch-list" class="batch-list"></ul>
+    </div>
+
     </section>
     <section id="result-view" aria-labelledby="result-title" hidden>
       <h1 class="no-print" id="result-title" tabindex="-1" data-en="Result" data-ar="النتيجة"></h1>
-      <p id="empty-result" data-en="Analyze a file or a sample to see its result." data-ar="حلّل ملفًا أو عيّنة لعرض النتيجة."></p>
-    <div id="report-toolbar" class="toolbar no-print" hidden>
-      <button id="download" type="button"></button>
-      <span id="print-hint" class="toolbar-hint"></span>
-    </div>
+      <p id="empty-result" class="empty-state-box" data-en="Analyze a file or a sample to see its result." data-ar="حلّل ملفًا أو عيّنة لعرض النتيجة."></p>
 
-    <div id="results" tabindex="-1"></div>
+      <div id="session-switcher" class="session-switcher no-print" hidden>
+        <span id="session-switcher-label" class="session-switcher-label"></span>
+        <div id="session-pills" class="session-pills" role="group" aria-labelledby="session-switcher-label"></div>
+      </div>
+
+      <div id="report-toolbar" class="toolbar no-print" hidden>
+        <button id="download" type="button"></button>
+        <span id="print-hint" class="toolbar-hint"></span>
+      </div>
+
+      <div id="results" tabindex="-1"></div>
     </section>
   </main></div>
 
   <script>
     const $ = id => document.getElementById(id);
     const MAX_BYTES = 25 * 1024 * 1024;
+    const BATCH_CONCURRENCY = 3;
+    const SVG_NS = "http://www.w3.org/2000/svg";
     const SAMPLES = /*SAMPLES_JSON*/;
+
+    const VERDICT_ICON_PATHS = {
+      CLEAN: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.1",
+      SUSPICIOUS: "M12 3l10 18H2z M12 9v5 M12 17v.1",
+      MALICIOUS: "M8 2h8l6 6v8l-6 6H8l-6-6V8z M12 7v6 M12 17v.1"
+    };
 
     const I18N = {
       en: {
@@ -141,22 +215,38 @@ html[data-theme="dark"] {
         pageTitle: "Phishing Email Analyzer — Local Triage",
         reportTitlePrefix: "Triage Report",
         title: "New analysis",
-        intro: "Inspect an email or PDF and trace the evidence behind its risk score.",
-        uploadHeading: "Upload an .eml or .pdf file",
-        analyzeBtn: "Analyze uploaded file",
-        limit: "EML or PDF · Up to 25 MiB",
+        intro: "Inspect one or more .eml emails or .pdf documents offline and trace the structured evidence behind every risk score.",
+        uploadHeading: "Upload .eml or .pdf files",
+        analyzeBtnSingle: "Analyze selected file",
+        analyzeBtnMulti: n => `Analyze ${n} selected files`,
+        limit: "EML or PDF · Up to 25 MiB per file · Bounded offline batch · 0 external requests",
         sampleHeading: "Try a sample",
         sampleHint: "Choose a synthetic email to analyze.",
-        selectedLabel: "Selected email / file:",
+        selectedLabel: "Selected input:",
         noneSelected: "No file selected",
+        filesSelectedCount: n => `${n} files:`,
         uploadedTag: "Uploaded file",
         sampleTag: "Synthetic sample",
+        batchHeading: "Session analyses & batch progress",
+        batchSummary: (done, total, okCount, errCount, activeCount) =>
+          activeCount > 0
+            ? `${done} of ${total} processed · ${activeCount} analyzing · ${okCount} succeeded · ${errCount} failed`
+            : `${done} of ${total} processed · ${okCount} succeeded · ${errCount} failed`,
+        statusQueued: "Queued",
+        statusAnalyzing: "Analyzing…",
+        statusCompleted: "Completed",
+        statusError: "Error",
+        openResultBtn: "Open result",
+        activeResultBtn: "Viewing result",
+        openResultAria: name => `Open result for ${name}`,
+        sessionSwitcherLabel: "Completed results in this session (reopen any item):",
         printBtn: "Print / Save as PDF",
-        printHint: "Choose \"Save as PDF\" in the browser print dialog (A4 report-only layout).",
+        printHint: "Choose \"Save as PDF\" in the browser print dialog (prints only the selected result on A4).",
         analyzingPrefix: "Analyzing",
+        analyzingBatchPrefix: (done, total) => `Analyzing batch (${done}/${total} complete)…`,
+        fileAria: "Choose one or more .eml or .pdf files",
         errors: {
-          single_file: "Choose one file at a time.",
-          choose_first: "Select an .eml or .pdf file before clicking Analyze.",
+          choose_first: "Select at least one .eml or .pdf file before clicking Analyze.",
           empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
           oversized_file: "The selected file exceeds the 25 MiB limit. Choose an .eml or .pdf file up to 25 MiB.",
           invalid_extension: "Unsupported file extension. Choose a file ending with .eml or .pdf.",
@@ -165,29 +255,155 @@ html[data-theme="dark"] {
           invalid_sample: "Unknown sample ID. Select one of the allowlisted synthetic samples.",
           server_error: "Unable to complete local analysis. Verify the local server is running on 127.0.0.1."
         },
-        fileAria: "Choose an .eml or .pdf file"
+        report: {
+          heading: "Phishing Email Triage Report",
+          verdictLabels: {
+            CLEAN: "CLEAN (Unverified — Offline Mode)",
+            SUSPICIOUS: "SUSPICIOUS (Offline Mode — Hold for Review)",
+            MALICIOUS: "MALICIOUS (Offline Mode)"
+          },
+          cleanLead: "The score is below the suspicious threshold. Offline reputation checks were skipped.",
+          cleanCaveat: "Note on CLEAN Verdict: Automated static rules did not cross the suspicious threshold. Absence of detected triggers is not proof of sender legitimacy.",
+          gaugeAria: (score, max, verdict) => `Risk score ${score} out of ${max}, verdict ${verdict}`,
+          cappedNote: raw => `Capped at 100 (uncapped raw rule sum: ${raw} pts)`,
+          rawNote: raw => `Uncapped raw rule sum: ${raw} pts`,
+          thresholds: (s, m) => `Thresholds: 0–${s - 1} CLEAN · ${s}–${m - 1} SUSPICIOUS · ${m}–100 MALICIOUS`,
+          metaFile: "Analyzed File",
+          metaFormat: "Input Format",
+          formatEml: "RFC 5322 Email (.eml)",
+          formatPdf: "PDF Document (.pdf)",
+          formatUnknown: "Unknown / Unsupported Format",
+          metaTime: "Analyzed At (Timezone)",
+          metaMode: "Enrichment Mode",
+          modeOffline: "Offline Only · 0 HTTP Requests",
+          offlineBanner: "Offline Status: Static header, MIME/PDF, attachment, QR, and URL analysis ran locally on 127.0.0.1. External VirusTotal reputation lookups were skipped, so unchecked indicators are not verified benign.",
+          overridePrefix: "High-Confidence Override (Forced MALICIOUS): ",
+          truncationPrefix: "Parser Truncation Warning: ",
+          sec1Title: "1. Risk Score Breakdown & Evidence",
+          colRule: "Triggered Rule",
+          colPoints: "Points",
+          colEvidence: "Specific Evidence from Message (Defanged)",
+          noRules: "No risk-scoring rules were triggered (0 points added).",
+          pointsEquation: (parts, raw, finalScore, maxScore, capped) =>
+            capped
+              ? `Point breakdown: ${parts} = ${raw} raw pts → Capped at ${finalScore} / ${maxScore}`
+              : `Point breakdown: ${parts} = ${raw} raw pts → Final score: ${finalScore} / ${maxScore}`,
+          sec2Title: "2. Headers & Authentication Trust Status",
+          headerSourceLabel: "Header Source:",
+          headerSourceRfc: "Original RFC 5322 Email Headers",
+          headerSourcePdf: "Printed PDF Text Headers (Not Original Email Envelope)",
+          headerSourceUnknown: "Unknown Header Provenance (Format Metadata Missing or Unsupported)",
+          pdfHeaderNoticeTitle: "Printed PDF Header Distinction: ",
+          pdfHeaderNoticeBody: "This input is a PDF document rather than a raw RFC 5322 .eml message. Any From, Reply-To, Return-Path, Subject, or Date values below were extracted from visible page text, can be edited prior to PDF export, and carry no cryptographic email envelope.",
+          unknownHeaderNoticeTitle: "Unknown Format / Header Provenance: ",
+          unknownHeaderNoticeBody: "Parser format metadata is missing or unsupported. Extracted header fields below are not confirmed RFC 5322 email headers.",
+          rfcHeaderNoticeBody: "Parsed directly from the RFC 5322 message headers and Received relay chain.",
+          authTrustedTitle: "Trusted Authentication Result: ",
+          authTrustedBody: "Validated against configured trusted receiving mail server ",
+          authUnverifiedTitle: "Unverified Header Claims (Not Trusted): ",
+          authUnverifiedBody: "No trusted_authserv_ids allowlist matched this message's Authentication-Results header. SPF/DKIM/DMARC values below are raw header claims that could be forged by the sender.",
+          authPdfTitle: "No RFC 5322 Authentication Headers in PDF: ",
+          authPdfBody: "PDF files do not retain original Authentication-Results headers; SPF, DKIM, and DMARC cannot be verified from a PDF export.",
+          authUnknownTitle: "Authentication Provenance Unverifiable: ",
+          authUnknownBody: "Input format metadata is missing or unsupported; SPF, DKIM, and DMARC cannot be treated as original RFC 5322 authentication headers.",
+          colAuthProv: "Verification Provenance",
+          badgeVerified: "Verified by trusted MTA",
+          badgeUnverified: "Unverified header claim",
+          badgePdfAuth: "Not present in PDF format",
+          badgeUnknownAuth: "Unverifiable (unknown format)",
+          claimSuffix: "(claim)",
+          hdrFrom: "From:",
+          hdrReplyTo: "Reply-To:",
+          hdrReturnPath: "Return-Path:",
+          hdrTo: "To:",
+          hdrSubject: "Subject:",
+          hdrDate: "Date:",
+          hdrMessageId: "Message-ID:",
+          hdrDupFrom: "Duplicate From Header:",
+          dupFromYes: "Yes (multiple From headers detected)",
+          missingVal: "Missing",
+          emptyVal: "Empty",
+          receivedHeading: n => `Received Hop Chain (${n})`,
+          colHop: "Hop",
+          colFromHost: "From Host",
+          colByHost: "By Host",
+          colHopIp: "Connecting IP",
+          colHopTime: "Timestamp",
+          anomaliesHeading: "Header & Authentication Warnings",
+          sec3Title: "3. Defanged Indicators, Attachments & Skipped Reputation Checks",
+          skippedSummary: (unv, total) => `${unv} of ${total} extracted indicator(s) were skipped in offline mode (defanged, non-clickable):`,
+          noEnrichable: "No enrichable external indicators were extracted from this input.",
+          colIocType: "Type",
+          colIocVal: "Defanged Indicator",
+          colIocStatus: "Status",
+          colIocNote: "Offline Note",
+          noteSkippedOffline: "Skipped in offline mode (VirusTotal not queried)",
+          noteNonRoutable: "Non-routable / reserved IP address",
+          urlsHeading: n => `Extracted URLs (${n})`,
+          colUrl: "Defanged URL",
+          colHost: "Destination Host",
+          colSource: "Source",
+          colMismatch: "Visible Text / Mismatch",
+          badgeMismatch: "MISMATCH",
+          displaysDomain: "Displays ",
+          domainsHeading: n => `Extracted Domains (${n})`,
+          ipsHeading: n => `Extracted IP Addresses (${n})`,
+          colIp: "Defanged IP",
+          colIpVer: "Version",
+          colRoutable: "Routability",
+          routableYes: "Publicly routable",
+          routableNo: "Non-routable / reserved",
+          attachmentsHeading: n => `Attachments & File Digests (${n})`,
+          colAttName: "Filename",
+          colAttType: "Content-Type",
+          colAttSize: "Bytes",
+          colAttHash: "SHA-256 Digest",
+          sec4Title: "4. Parser Safety Bounds & Offline Limitations",
+          limBoundsOk: (maxMb, mimeParts, mimeDepth, pdfStreams, pdfInflateMb) =>
+            `Parser Safety Bounds: Input completed within strict static limits (max ${maxMb} MiB per file; EML up to ${mimeParts} MIME parts / depth ${mimeDepth}; PDF up to ${pdfStreams} streams / ${pdfInflateMb} MiB inflated text). No truncation occurred.`,
+          limBoundsTruncated: "Parser Truncation Occurred: This input hit a parser safety bound and was only partially inspected. Treat unparsed sections with heightened caution.",
+          limPassive: "Static & Passive Scope: Analysis runs strictly in memory without executing attachments, macros, JavaScript, remote images, or URL redirects.",
+          limOffline: "Offline Reputation Limitation: VirusTotal API v3 lookups are disabled in the local web platform (SKIPPED_OFFLINE). Newly registered phishing domains or low-signal files require out-of-band threat-intelligence checks before release.",
+          limGuidance: "Triage Guidance: Never click extracted indicators or reply to untrusted Reply-To addresses; confirm payment or credential requests through an independent verified channel."
+        }
       },
       ar: {
         brand: "فرز البريد",
         pageTitle: "محلل البريد التصيّدي — فرز محلي",
         reportTitlePrefix: "تقرير فرز البريد",
         title: "تحليل جديد",
-        intro: "افحص رسالة بريد أو مستند PDF وراجع الأدلة التي تحدّد درجة الخطورة.",
-        uploadHeading: "رفع ملف بريد أو مستند (‎.eml‎ أو ‎.pdf‎)",
-        analyzeBtn: "تحليل الملف المرفوع",
-        limit: "EML أو PDF · حتى 25 ميبيبايت",
+        intro: "افحص ملفًا أو عدة ملفات بريد ‎.eml‎ أو مستندات ‎.pdf‎ محليًا دون اتصال وراجع الأدلة المهيكلة وراء كل درجة خطورة.",
+        uploadHeading: "رفع ملفات بريد أو مستندات (‎.eml‎ أو ‎.pdf‎)",
+        analyzeBtnSingle: "تحليل الملف المحدد",
+        analyzeBtnMulti: n => `تحليل الملفات المحددة (${n})`,
+        limit: "EML أو PDF · حتى 25 ميبيبايت لكل ملف · معالجة دفعية محلية · 0 طلبات خارجية",
         sampleHeading: "جرّب عينة جاهزة",
         sampleHint: "اختر رسالة تجريبية لتحليلها.",
-        selectedLabel: "الملف المحدد:",
+        selectedLabel: "المدخل المحدد:",
         noneSelected: "لم يُحدّد ملف",
+        filesSelectedCount: n => `${n} ملفات:`,
         uploadedTag: "ملف مرفوع",
         sampleTag: "عينة تجريبية",
+        batchHeading: "نتائج الجلسة وتقدّم الدفعة",
+        batchSummary: (done, total, okCount, errCount, activeCount) =>
+          activeCount > 0
+            ? `تمت معالجة ${done} من ${total} · ${activeCount} قيد التحليل · ${okCount} مكتمل · ${errCount} خطأ`
+            : `تمت معالجة ${done} من ${total} · ${okCount} مكتمل · ${errCount} خطأ`,
+        statusQueued: "في الانتظار",
+        statusAnalyzing: "جارٍ التحليل…",
+        statusCompleted: "مكتمل",
+        statusError: "خطأ",
+        openResultBtn: "عرض النتيجة",
+        activeResultBtn: "النتيجة المعروضة",
+        openResultAria: name => `عرض النتيجة للملف ${name}`,
+        sessionSwitcherLabel: "النتائج المكتملة في هذه الجلسة (أعد فتح أي نتيجة):",
         printBtn: "طباعة التقرير / حفظ كملف PDF",
-        printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (تخطيط A4 للتقرير فقط).",
+        printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (يطبع النتيجة المحددة فقط بتخطيط A4).",
         analyzingPrefix: "جارٍ تحليل",
+        analyzingBatchPrefix: (done, total) => `جارٍ تحليل الدفعة (اكتمل ${done} من ${total})…`,
+        fileAria: "اختر ملفًا أو أكثر بصيغة EML أو PDF",
         errors: {
-          single_file: "اختر ملفًا واحدًا في كل مرة.",
-          choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ أولًا قبل النقر على زر التحليل.",
+          choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ واحدًا على الأقل قبل النقر على زر التحليل.",
           empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
           oversized_file: "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ أو ‎.pdf‎ لا يتجاوز 25 ميبيبايت.",
           invalid_extension: "امتداد الملف غير مدعوم. يرجى اختيار ملف ينتهي بالامتداد ‎.eml‎ أو ‎.pdf‎.",
@@ -196,32 +412,204 @@ html[data-theme="dark"] {
           invalid_sample: "معرّف العينة غير صالح. يرجى اختيار إحدى العينات التجريبية المعتمدة.",
           server_error: "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
         },
-        fileAria: "اختر ملف بريد أو مستند بصيغة EML أو PDF"
+        report: {
+          heading: "تقرير فرز وتحليل البريد التصيّدي",
+          verdictLabels: {
+            CLEAN: "منخفض الخطورة (غير مؤكد — وضع عدم الاتصال)",
+            SUSPICIOUS: "مشبوه (وضع عدم الاتصال — يُحجز للمراجعة)",
+            MALICIOUS: "خبيث / تصيّدي (وضع عدم الاتصال)"
+          },
+          cleanLead: "الدرجة دون حدّ الاشتباه. لم تُفحص سمعة المؤشرات في وضع عدم الاتصال.",
+          cleanCaveat: "ملاحظة حول التصنيف المنخفض: لم تتجاوز القواعد الآلية عتبة الاشتباه. عدم تفعيل القواعد لا يُعدّ دليلًا قاطعًا على سلامة الرسالة أو موثوقية المرسل.",
+          gaugeAria: (score, max, verdict) => `درجة الخطورة ${score} من ${max}، التصنيف ${verdict}`,
+          cappedNote: raw => `مقيّد عند الحد الأقصى 100 (مجموع النقاط الخام غير المقيّد: ${raw} نقطة)`,
+          rawNote: raw => `مجموع النقاط الخام: ${raw} نقطة`,
+          thresholds: (s, m) => `حدود التصنيف: 0–${s - 1} منخفض الخطورة · ${s}–${m - 1} مشبوه · ${m}–100 خبيث`,
+          metaFile: "الملف المحلّل",
+          metaFormat: "نوع المدخل",
+          formatEml: "رسالة بريد أصلية (EML / RFC 5322)",
+          formatPdf: "مستند PDF",
+          formatUnknown: "تنسيق غير معروف / غير مدعوم",
+          metaTime: "وقت التحليل (المنطقة الزمنية)",
+          metaMode: "وضع الإثراء السمعي",
+          modeOffline: "محلي دون اتصال · 0 طلبات خارجية",
+          offlineBanner: "حالة عدم الاتصال: تم إجراء التحليل الساكن للترويسات وبنية الرسالة والمرفقات ورموز QR والروابط محليًا على 127.0.0.1. تم تخطّي فحوص السمعة الخارجية عبر VirusTotal؛ لذا لا تُعدّ المؤشرات غير المفحوصة آمنة تلقائيًا.",
+          overridePrefix: "تجاوز عالي الثقة (فرض تصنيف خبيث): ",
+          truncationPrefix: "تحذير اقتطاع المحلّل: ",
+          sec1Title: "1. تفصيل درجة الخطورة والأدلة",
+          colRule: "القاعدة المفعّلة",
+          colPoints: "النقاط",
+          colEvidence: "الدليل المحدد من الرسالة (معطّل)",
+          noRules: "لم تتفعّل أي قاعدة من قواعد المخاطر (0 نقطة مضافة).",
+          pointsEquation: (parts, raw, finalScore, maxScore, capped) =>
+            capped
+              ? `تفصيل الجمع: ${parts} = ${raw} نقطة خام ← مقيّد عند ${finalScore} / ${maxScore}`
+              : `تفصيل الجمع: ${parts} = ${raw} نقطة خام ← الدرجة النهائية: ${finalScore} / ${maxScore}`,
+          sec2Title: "2. الترويسات وحالة موثوقية المصادقة",
+          headerSourceLabel: "مصدر الترويسات:",
+          headerSourceRfc: "ترويسات بريد إلكتروني أصلية (RFC 5322)",
+          headerSourcePdf: "ترويسات مطبوعة مستخرجة من نص PDF (ليست غلاف بريد أصلي)",
+          headerSourceUnknown: "مصدر ترويسات غير معروف (بيانات التنسيق مفقودة أو غير مدعومة)",
+          pdfHeaderNoticeTitle: "تنبيه تمييز ترويسات PDF المطبوعة: ",
+          pdfHeaderNoticeBody: "هذا المدخل مستند PDF وليس رسالة ‎.eml‎ خام وفق RFC 5322. أي حقول مرسل أو رد أو موضوع أو تاريخ أدناه استُخرجت من النص المطبوع داخل الصفحة، ويمكن تعديلها قبل التصدير، ولا تتضمن غلاف نقل أو مصادقة بريد أصلية.",
+          unknownHeaderNoticeTitle: "تنبيه مصدر الترويسات غير المعروف: ",
+          unknownHeaderNoticeBody: "بيانات تنسيق المدخل مفقودة أو غير مدعومة؛ لا يمكن اعتبار الحقول أدناه ترويسات بريد RFC 5322 أصلية.",
+          rfcHeaderNoticeBody: "تم تحليل هذه الحقول مباشرة من ترويسات رسالة RFC 5322 وسلسلة خوادم الاستلام Received.",
+          authTrustedTitle: "نتيجة مصادقة موثوقة: ",
+          authTrustedBody: "تم التحقق منها عبر خادم البريد المستقبِل الموثوق ",
+          authUnverifiedTitle: "ادعاءات ترويسة غير مؤكدة (غير موثوقة): ",
+          authUnverifiedBody: "لم تطابق ترويسة Authentication-Results أي خادم معتمد في قائمة trusted_authserv_ids. قيم SPF وDKIM وDMARC أدناه مقروءة من الترويسة الخام وقد تكون مزوّرة من المرسل.",
+          authPdfTitle: "غياب ترويسات مصادقة RFC 5322 في ملف PDF: ",
+          authPdfBody: "لا تحتفظ ملفات PDF بترويسات Authentication-Results الأصلية؛ لذلك يتعذّر التحقق من SPF وDKIM وDMARC من نسخة PDF مطبوعة.",
+          authUnknownTitle: "تعذّر التحقق من مصدر المصادقة: ",
+          authUnknownBody: "بيانات تنسيق المدخل مفقودة أو غير مدعومة؛ لا يمكن اعتماد قيم SPF وDKIM وDMARC كترويسات RFC 5322 أصلية.",
+          colAuthProv: "مصدر وموثوقية التحقق",
+          badgeVerified: "موثقة من خادم معتمد",
+          badgeUnverified: "ادعاء ترويسة غير مؤكد",
+          badgePdfAuth: "غير متوفرة في تنسيق PDF",
+          badgeUnknownAuth: "غير قابل للتحقق (تنسيق غير معروف)",
+          claimSuffix: "(ادعاء)",
+          hdrFrom: "المرسل (From):",
+          hdrReplyTo: "عنوان الرد (Reply-To):",
+          hdrReturnPath: "مسار الإرجاع (Return-Path):",
+          hdrTo: "المستلم (To):",
+          hdrSubject: "الموضوع (Subject):",
+          hdrDate: "التاريخ (Date):",
+          hdrMessageId: "معرّف الرسالة (Message-ID):",
+          hdrDupFrom: "تكرار ترويسة From:",
+          dupFromYes: "نعم (رُصدت عدة ترويسات From)",
+          missingVal: "غير موجود",
+          emptyVal: "فارغ",
+          receivedHeading: n => `سلسلة خوادم الاستلام Received (${n})`,
+          colHop: "القفزة",
+          colFromHost: "من الخادم",
+          colByHost: "بواسطة الخادم",
+          colHopIp: "عنوان IP المتصل",
+          colHopTime: "الطابع الزمني",
+          anomaliesHeading: "تحذيرات الترويسات والمصادقة",
+          sec3Title: "3. المؤشرات المعطّلة والمرفقات والفحوص المتخطاة",
+          skippedSummary: (unv, total) => `تم تخطّي فحص السمعة الخارجية لعدد ${unv} من أصل ${total} من المؤشرات المستخرجة في وضع عدم الاتصال (معطّلة وغير قابلة للنقر):`,
+          noEnrichable: "لم تُستخرج مؤشرات خارجية قابلة للإثراء من هذا المدخل.",
+          colIocType: "النوع",
+          colIocVal: "المؤشر المعطّل",
+          colIocStatus: "الحالة",
+          colIocNote: "سبب التخطي / الملاحظة",
+          noteSkippedOffline: "تم التخطي في وضع عدم الاتصال (لم يُستعلم من VirusTotal)",
+          noteNonRoutable: "عنوان IP خاص أو توثيقي غير قابل للتوجيه العام",
+          urlsHeading: n => `الروابط المستخرجة (${n})`,
+          colUrl: "الرابط المعطّل",
+          colHost: "المضيف الفعلي",
+          colSource: "المصدر",
+          colMismatch: "النص الظاهر / التطابق",
+          badgeMismatch: "عدم تطابق",
+          displaysDomain: "يعرض ",
+          domainsHeading: n => `النطاقات المستخرجة (${n})`,
+          ipsHeading: n => `عناوين IP المستخرجة (${n})`,
+          colIp: "عنوان IP المعطّل",
+          colIpVer: "الإصدار",
+          colRoutable: "قابلية التوجيه",
+          routableYes: "عام قابل للتوجيه",
+          routableNo: "خاص / محجوز غير قابل للتوجيه",
+          attachmentsHeading: n => `المرفقات وبصمات الملفات (${n})`,
+          colAttName: "اسم الملف",
+          colAttType: "نوع المحتوى",
+          colAttSize: "الحجم (بايت)",
+          colAttHash: "بصمة SHA-256",
+          sec4Title: "4. حدود أمان المحلّل وقيود العمل دون اتصال",
+          limBoundsOk: (maxMb, mimeParts, mimeDepth, pdfStreams, pdfInflateMb) =>
+            `حدود أمان المحلّل: اكتمل الفحص ضمن الحدود الساكنة الصارمة (الحد الأقصى ${maxMb} ميبيبايت للملف؛ حتى ${mimeParts} جزء MIME وبعمق ${mimeDepth} لملفات EML؛ وحتى ${pdfStreams} تدفّق و${pdfInflateMb} ميبيبايت بيانات مفكوكة لملفات PDF) دون أي اقتطاع.`,
+          limBoundsTruncated: "حدث اقتطاع أثناء التحليل: تجاوز المدخل أحد حدود الأمان للمحلّل وتم فحصه جزئيًا فقط؛ تعامل مع الأجزاء غير المفحوصة بحذر مضاعف.",
+          limPassive: "نطاق التحليل الساكن والسلبي: يعمل الفحص داخل الذاكرة فقط دون تشغيل المرفقات أو الماكرو أو JavaScript أو جلب الصور البعيدة أو تتبّع الروابط.",
+          limOffline: "محدودية السمعة دون اتصال: استعلامات VirusTotal API v3 معطّلة في المنصة المحلية (SKIPPED_OFFLINE)؛ لذا تتطلب النطاقات الحديثة أو الملفات منخفضة الإشارة تحققًا استخباراتيًا مستقلًا قبل الإفراج.",
+          limGuidance: "إرشادات الفرز: لا تنقر على المؤشرات المستخرجة ولا ترد على عنوان Reply-To غير الموثوق؛ تحقّق من طلبات الدفع أو الحسابات عبر قناة رسمية مستقلة."
+        }
       }
     };
 
+    let nextItemSeq = 0;
+
     const state = {
       busy: false,
-      activeSource: null,     // { kind: "upload" | "sample", filename: string, sampleId?: string }
-      reportData: null,       // { filename, html: { en, ar }, ... }
-      errorCode: null,        // key in I18N[lang].errors
-      serverErrorMsg: null    // { en, ar } from server JSON if present
+      pendingFiles: [],       // File[] waiting to be analyzed
+      activeSource: null,     // { kind: "upload" | "sample", filenames: string[], sampleId?: string }
+      sessionItems: [],       // Array<{ id, kind, sampleId?, filename, status, reportData, errorCode, serverErrorMsg }>
+      activeBatchIds: [],     // IDs in the most recent batch run
+      selectedItemId: null,   // Currently displayed item ID in #result-view
+      topErrorCode: null,
+      topServerErrorMsg: null
     };
 
     function currentLang() {
       return $("lang").value === "ar" ? "ar" : "en";
     }
 
+    function dom(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function codeLtr(val, extraCls = "") {
+      const wrap = document.createElement("bdi");
+      wrap.dir = "ltr";
+      const code = document.createElement("code");
+      code.className = extraCls ? `ltr ${extraCls}` : "ltr";
+      code.dir = "ltr";
+      code.textContent = String(val ?? "");
+      wrap.appendChild(code);
+      return wrap;
+    }
+
+    function bdiText(val, className = "") {
+      const wrap = document.createElement("bdi");
+      if (className) wrap.className = className;
+      wrap.textContent = String(val ?? "");
+      return wrap;
+    }
+
+    function svgIcon(pathD, className = "icon") {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", className);
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", pathD);
+      svg.appendChild(path);
+      return svg;
+    }
+
+    function getSelectedReport() {
+      if (!state.selectedItemId) return null;
+      const found = state.sessionItems.find(item => item.id === state.selectedItemId && item.status === "done");
+      return found ? found.reportData : null;
+    }
+
+    function updateAnalyzeButtonState() {
+      const l = currentLang();
+      const t = I18N[l];
+      const count = state.pendingFiles.length;
+      $("analyze").textContent = count > 1 ? t.analyzeBtnMulti(count) : t.analyzeBtnSingle;
+      $("analyze").disabled = state.busy || count === 0;
+    }
+
     function setControlsBusy(busy) {
       state.busy = busy;
       $("file").disabled = busy;
-      $("lang").disabled = busy;
       $("download").disabled = busy;
-      const hasFile = $("file").files && $("file").files.length > 0;
-      $("analyze").disabled = busy || !hasFile;
+      updateAnalyzeButtonState();
       document.querySelectorAll("button.sample-btn").forEach(btn => {
         btn.disabled = busy;
       });
+    }
+
+    function localizeItemError(item, l) {
+      const t = I18N[l];
+      if (item.serverErrorMsg && item.serverErrorMsg[l]) {
+        return item.serverErrorMsg[l];
+      }
+      return t.errors[item.errorCode] || t.errors.server_error;
     }
 
     function renderSampleButtons() {
@@ -229,20 +617,14 @@ html[data-theme="dark"] {
       const container = $("sample-buttons");
       container.replaceChildren();
       SAMPLES.forEach(item => {
-        const btn = document.createElement("button");
+        const btn = dom("button", "sample-btn");
         btn.type = "button";
-        btn.className = "sample-btn";
         btn.dataset.sampleId = item.id;
         if (state.activeSource && state.activeSource.kind === "sample" && state.activeSource.sampleId === item.id) {
           btn.classList.add("active");
         }
-        const labelSpan = document.createElement("span");
-        labelSpan.textContent = l === "ar" ? item.label_ar : item.label_en;
-        const codeEl = document.createElement("code");
-        codeEl.className = "ltr";
-        codeEl.dir = "ltr";
-        codeEl.textContent = item.filename;
-        btn.append(labelSpan, codeEl);
+        const labelSpan = dom("span", "", l === "ar" ? item.label_ar : item.label_en);
+        btn.append(labelSpan, codeLtr(item.filename));
         btn.disabled = state.busy;
         btn.onclick = () => runSample(item.id, item.filename);
         container.appendChild(btn);
@@ -255,41 +637,648 @@ html[data-theme="dark"] {
       $("selected-label").textContent = t.selectedLabel;
       const target = $("selected-name");
       target.replaceChildren();
-      if (!state.activeSource) {
+      if (!state.activeSource || !state.activeSource.filenames || state.activeSource.filenames.length === 0) {
         target.textContent = t.noneSelected;
         return;
       }
-      const codeEl = document.createElement("code");
-      codeEl.className = "ltr";
-      codeEl.dir = "ltr";
-      codeEl.textContent = state.activeSource.filename;
-      const tag = document.createElement("small");
-      tag.textContent = " (" + (state.activeSource.kind === "sample" ? t.sampleTag : t.uploadedTag) + ")";
-      target.append(codeEl, tag);
+      const names = state.activeSource.filenames;
+      if (names.length === 1) {
+        const tag = dom("small", "", ` (${state.activeSource.kind === "sample" ? t.sampleTag : t.uploadedTag})`);
+        target.append(codeLtr(names[0]), tag);
+        return;
+      }
+      target.append(dom("span", "", t.filesSelectedCount(names.length) + " "));
+      names.forEach((name, idx) => {
+        if (idx > 0) target.append(document.createTextNode(" "));
+        target.appendChild(codeLtr(name));
+      });
     }
 
-    function renderStatus(progressName) {
+    function renderStatus() {
       const l = currentLang();
       const t = I18N[l];
       const el = $("status");
       el.className = "status-msg no-print";
       el.replaceChildren();
-      if (progressName) {
+
+      if (state.busy) {
         el.classList.add("status-progress");
-        const prefix = document.createTextNode(t.analyzingPrefix + " ");
-        const codeEl = document.createElement("code");
-        codeEl.className = "ltr";
-        codeEl.dir = "ltr";
-        codeEl.textContent = progressName;
-        const dots = document.createTextNode("…");
-        el.append(prefix, codeEl, dots);
+        const batchItems = state.sessionItems.filter(it => state.activeBatchIds.includes(it.id));
+        if (batchItems.length > 1) {
+          const doneCount = batchItems.filter(it => it.status === "done" || it.status === "error").length;
+          el.textContent = t.analyzingBatchPrefix(doneCount, batchItems.length);
+        } else if (batchItems.length === 1) {
+          el.append(
+            document.createTextNode(t.analyzingPrefix + " "),
+            codeLtr(batchItems[0].filename),
+            document.createTextNode("…")
+          );
+        }
         return;
       }
-      if (state.errorCode) {
+
+      if (state.topErrorCode) {
         el.classList.add("status-error");
-        const msg = (state.serverErrorMsg && state.serverErrorMsg[l]) || t.errors[state.errorCode] || t.errors.server_error;
+        const msg = (state.topServerErrorMsg && state.topServerErrorMsg[l]) || t.errors[state.topErrorCode] || t.errors.server_error;
         el.textContent = msg;
       }
+    }
+
+    function openSessionItem(itemId) {
+      const found = state.sessionItems.find(it => it.id === itemId && it.status === "done");
+      if (!found) return;
+      state.selectedItemId = found.id;
+      state.manualSelectDuringBatch = true;
+      renderBatchPanel();
+      renderReportView();
+      if (location.hash !== "#result") {
+        location.hash = "result";
+      } else {
+        $("result-title").focus();
+      }
+    }
+
+    function renderBatchPanel() {
+      const l = currentLang();
+      const t = I18N[l];
+      const panel = $("batch-panel");
+      if (state.sessionItems.length === 0) {
+        panel.hidden = true;
+        $("batch-list").replaceChildren();
+        return;
+      }
+      panel.hidden = false;
+      $("batch-heading").textContent = t.batchHeading;
+
+      const tracked = state.activeBatchIds.length > 0
+        ? state.sessionItems.filter(it => state.activeBatchIds.includes(it.id))
+        : state.sessionItems;
+      const total = tracked.length;
+      const okCount = tracked.filter(it => it.status === "done").length;
+      const errCount = tracked.filter(it => it.status === "error").length;
+      const activeCount = tracked.filter(it => it.status === "analyzing").length;
+      const done = okCount + errCount;
+      $("batch-summary").textContent = t.batchSummary(done, total, okCount, errCount, activeCount);
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      $("batch-meter-bar").style.width = `${pct}%`;
+
+      const list = $("batch-list");
+      list.replaceChildren();
+      state.sessionItems.forEach(item => {
+        const li = dom("li", "batch-item");
+        li.dataset.itemStatus = item.status;
+        const main = dom("div", "batch-item-main");
+        const meta = dom("div", "batch-item-meta");
+        meta.appendChild(codeLtr(item.filename));
+
+        if (item.status === "queued") {
+          meta.appendChild(dom("span", "badge-status badge-neutral", t.statusQueued));
+        } else if (item.status === "analyzing") {
+          meta.appendChild(dom("span", "badge-status badge-unverified", t.statusAnalyzing));
+        } else if (item.status === "done" && item.reportData) {
+          const v = item.reportData.verdict;
+          const vBadgeCls = v === "MALICIOUS" ? "badge-mismatch" : v === "SUSPICIOUS" ? "badge-unverified" : "badge-neutral";
+          const shortVerdict = I18N[l].report.verdictLabels[v] || v;
+          meta.appendChild(dom("span", `badge-status ${vBadgeCls}`, shortVerdict));
+          meta.appendChild(codeLtr(`${item.reportData.score} / ${item.reportData.max_score || 100}`));
+        } else if (item.status === "error") {
+          meta.appendChild(dom("span", "badge-status badge-mismatch", t.statusError));
+        }
+        main.appendChild(meta);
+
+        if (item.status === "error") {
+          main.appendChild(dom("div", "batch-item-error", localizeItemError(item, l)));
+        }
+
+        li.appendChild(main);
+
+        if (item.status === "done") {
+          const actions = dom("div", "batch-item-actions");
+          const isCurrent = item.id === state.selectedItemId && location.hash === "#result";
+          const openBtn = dom("button", "secondary-btn", isCurrent ? t.activeResultBtn : t.openResultBtn);
+          openBtn.type = "button";
+          openBtn.setAttribute("aria-label", t.openResultAria(item.filename));
+          openBtn.onclick = () => openSessionItem(item.id);
+          actions.appendChild(openBtn);
+          li.appendChild(actions);
+        }
+        list.appendChild(li);
+      });
+    }
+
+    function renderSessionSwitcher() {
+      const l = currentLang();
+      const t = I18N[l];
+      const completed = state.sessionItems.filter(it => it.status === "done" && it.reportData);
+      const wrap = $("session-switcher");
+      const pills = $("session-pills");
+      pills.replaceChildren();
+      if (completed.length <= 1) {
+        wrap.hidden = true;
+        return;
+      }
+      wrap.hidden = false;
+      $("session-switcher-label").textContent = t.sessionSwitcherLabel;
+      completed.forEach(item => {
+        const btn = dom("button", "session-pill");
+        btn.type = "button";
+        const active = item.id === state.selectedItemId;
+        btn.setAttribute("aria-pressed", String(active));
+        const nameSpan = dom("span", "");
+        nameSpan.dir = "ltr";
+        nameSpan.textContent = item.filename;
+        const scoreSpan = dom("strong", "");
+        scoreSpan.dir = "ltr";
+        scoreSpan.textContent = `${item.reportData.score}/${item.reportData.max_score || 100}`;
+        btn.append(nameSpan, scoreSpan);
+        btn.onclick = () => openSessionItem(item.id);
+        pills.appendChild(btn);
+      });
+    }
+
+    function buildScoreGauge(score, maxScore, verdict, l) {
+      const r = I18N[l].report;
+      const clamped = Math.max(0, Math.min(100, Math.round((score / (maxScore || 100)) * 100)));
+      const verdictLower = String(verdict || "CLEAN").toLowerCase();
+
+      const wrap = dom("div", "gauge-figure");
+      wrap.setAttribute("role", "img");
+      wrap.setAttribute("aria-label", r.gaugeAria(score, maxScore || 100, r.verdictLabels[verdict] || verdict));
+
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "gauge-svg");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.setAttribute("viewBox", "0 0 180 98");
+
+      const arcD = "M 22 86 A 68 68 0 0 1 158 86";
+      const track = document.createElementNS(SVG_NS, "path");
+      track.setAttribute("class", "gauge-track");
+      track.setAttribute("d", arcD);
+      track.setAttribute("pathLength", "100");
+      svg.appendChild(track);
+
+      if (clamped > 0) {
+        const fill = document.createElementNS(SVG_NS, "path");
+        fill.setAttribute("class", `gauge-fill verdict-${verdictLower}`);
+        fill.setAttribute("d", arcD);
+        fill.setAttribute("pathLength", "100");
+        fill.setAttribute("stroke-dasharray", `${clamped} 100`);
+        svg.appendChild(fill);
+      }
+
+      // Threshold tick marks at 25% (SUSPICIOUS) and 60% (MALICIOUS)
+      for (const pct of [25, 60]) {
+        const angle = Math.PI * (1 - pct / 100);
+        const cx = 90 + 68 * Math.cos(angle);
+        const cy = 86 - 68 * Math.sin(angle);
+        const ix = 90 + 59 * Math.cos(angle);
+        const iy = 86 - 59 * Math.sin(angle);
+        const tick = document.createElementNS(SVG_NS, "line");
+        tick.setAttribute("class", "gauge-tick");
+        tick.setAttribute("x1", ix.toFixed(1));
+        tick.setAttribute("y1", iy.toFixed(1));
+        tick.setAttribute("x2", cx.toFixed(1));
+        tick.setAttribute("y2", cy.toFixed(1));
+        svg.appendChild(tick);
+      }
+
+      wrap.appendChild(svg);
+      return wrap;
+    }
+
+    function buildTable(headers, rows, colWidths) {
+      const table = dom("table");
+      const colgroup = dom("colgroup");
+      colWidths.forEach(w => {
+        const col = dom("col");
+        col.style.width = `${w}%`;
+        colgroup.appendChild(col);
+      });
+      table.appendChild(colgroup);
+
+      const thead = dom("thead");
+      const headTr = dom("tr");
+      headers.forEach(h => headTr.appendChild(dom("th", "", h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+
+      const tbody = dom("tbody");
+      rows.forEach(cells => {
+        const tr = dom("tr");
+        cells.forEach(cellContent => {
+          const td = dom("td");
+          if (cellContent instanceof Node) {
+            td.appendChild(cellContent);
+          } else if (Array.isArray(cellContent)) {
+            cellContent.forEach(part => {
+              td.appendChild(part instanceof Node ? part : document.createTextNode(String(part)));
+            });
+          } else {
+            td.textContent = String(cellContent ?? "");
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      return table;
+    }
+
+    function formatAddressNode(addrObj, r) {
+      if (!addrObj) {
+        return dom("em", "", r.missingVal);
+      }
+      if (!addrObj.address_defanged) {
+        return bdiText(addrObj.raw_defanged || r.emptyVal);
+      }
+      const frag = document.createDocumentFragment();
+      if (addrObj.display_name) {
+        frag.append(
+          bdiText(addrObj.display_name),
+          document.createTextNode(" ("),
+          codeLtr(addrObj.address_defanged),
+          document.createTextNode(")")
+        );
+      } else {
+        frag.appendChild(codeLtr(addrObj.address_defanged));
+      }
+      return frag;
+    }
+
+    function resolveUiFormat(data) {
+      if (!data || typeof data.source_format !== "string") return "unknown";
+      const fmt = data.source_format.trim().toLowerCase();
+      if (fmt === "eml" || fmt === "pdf") return fmt;
+      return "unknown";
+    }
+
+    function resolveHeaderProvenance(uiFormat, hdrs) {
+      const hs = hdrs && typeof hdrs.header_source === "string" ? hdrs.header_source.trim().toLowerCase() : "";
+      if (uiFormat === "pdf" && (hs === "printed_pdf_text" || hs === "")) return "printed_pdf_text";
+      if (uiFormat === "eml" && hs === "rfc5322_headers") return "rfc5322_headers";
+      return "unknown";
+    }
+
+    function buildStructuredReportDom(data, l) {
+      const r = I18N[l].report;
+      const frag = document.createDocumentFragment();
+      const verdict = data.verdict || "CLEAN";
+      const verdictLower = verdict.toLowerCase();
+      const maxScore = data.max_score || 100;
+      const suspMin = (data.thresholds && data.thresholds.suspicious) || 25;
+      const malMin = (data.thresholds && data.thresholds.malicious) || 60;
+      const uiFormat = resolveUiFormat(data);
+
+      // 0. Hero / Verdict & Score Gauge Card
+      const hero = dom("section", `report-card report-hero verdict-${verdictLower}`);
+      hero.appendChild(dom("h2", "", r.heading));
+      if (verdict === "CLEAN") {
+        hero.appendChild(dom("p", "", r.cleanLead));
+      }
+
+      const verdictRow = dom("div", "verdict-row");
+      const badge = dom("span", "verdict-badge");
+      badge.append(
+        svgIcon(VERDICT_ICON_PATHS[verdict] || VERDICT_ICON_PATHS.CLEAN),
+        document.createTextNode(r.verdictLabels[verdict] || verdict)
+      );
+
+      const scoreSide = dom("div", "gauge-panel");
+      scoreSide.appendChild(buildScoreGauge(data.score, maxScore, verdict, l));
+      const readout = dom("div", "gauge-readout");
+      const scoreBox = dom("div", "score-box");
+      const scoreBdi = dom("bdi", "", `${data.score} / ${maxScore}`);
+      scoreBdi.dir = "ltr";
+      scoreBox.appendChild(scoreBdi);
+      readout.appendChild(scoreBox);
+      readout.appendChild(
+        dom("div", "score-sub", data.is_capped ? r.cappedNote(data.raw_score) : r.rawNote(data.raw_score))
+      );
+      scoreSide.appendChild(readout);
+
+      verdictRow.append(badge, scoreSide);
+      hero.appendChild(verdictRow);
+      hero.appendChild(dom("div", "score-sub", r.thresholds(suspMin, malMin)));
+
+      const metaGrid = dom("div", "meta-grid");
+      const addMeta = (label, valueNode) => {
+        const item = dom("div", "meta-item");
+        item.append(dom("span", "", label), valueNode);
+        metaGrid.appendChild(item);
+      };
+      addMeta(r.metaFile, codeLtr(data.filename));
+      let formatNode;
+      if (uiFormat === "eml") {
+        formatNode = dom("strong", "", r.formatEml);
+      } else if (uiFormat === "pdf") {
+        formatNode = dom("strong", "", r.formatPdf);
+      } else {
+        formatNode = dom("span", "badge-status badge-unverified", r.formatUnknown);
+      }
+      addMeta(r.metaFormat, formatNode);
+      addMeta(r.metaTime, codeLtr(data.analyzed_at));
+      const modeWrap = document.createDocumentFragment();
+      modeWrap.append(document.createTextNode(r.modeOffline + " ("), codeLtr(data.completeness), document.createTextNode(")"));
+      addMeta(r.metaMode, modeWrap);
+      hero.appendChild(metaGrid);
+
+      hero.appendChild(dom("div", "callout callout-offline", r.offlineBanner));
+
+      if (Array.isArray(data.override_reasons)) {
+        data.override_reasons.forEach(reason => {
+          const callout = dom("div", "callout callout-danger");
+          callout.append(dom("strong", "", r.overridePrefix), bdiText(reason));
+          hero.appendChild(callout);
+        });
+      }
+
+      const lim = data.limitations || {};
+      if (lim.is_truncated && Array.isArray(lim.truncation_reasons)) {
+        lim.truncation_reasons.forEach(trReason => {
+          const callout = dom("div", "callout callout-warn");
+          callout.append(dom("strong", "", r.truncationPrefix), bdiText(trReason));
+          hero.appendChild(callout);
+        });
+      }
+
+      if (verdict === "CLEAN") {
+        hero.appendChild(dom("div", "callout callout-warn", r.cleanCaveat));
+      }
+      frag.appendChild(hero);
+
+      // 1. Triggered Rules & Point Breakdown
+      const sec1 = dom("section", "report-card");
+      sec1.appendChild(dom("h2", "", r.sec1Title));
+      const rules = Array.isArray(data.triggered_rules) ? data.triggered_rules : [];
+      if (rules.length > 0) {
+        const ruleRows = rules.map(hit => {
+          const nameWrap = document.createDocumentFragment();
+          const titleDiv = dom("div");
+          titleDiv.appendChild(dom("strong", "", l === "ar" ? (hit.name_ar || hit.name_en) : hit.name_en));
+          const subDiv = dom("div", "rule-id");
+          const catText = l === "ar" ? (hit.category_ar || hit.category) : hit.category;
+          subDiv.append(document.createTextNode(catText + " · "), codeLtr(hit.rule_id));
+          nameWrap.append(titleDiv, subDiv);
+
+          const evSpan = bdiText(hit.evidence, "evidence-text");
+          return [nameWrap, codeLtr(`+${hit.points}`), evSpan];
+        });
+        sec1.appendChild(buildTable([r.colRule, r.colPoints, r.colEvidence], ruleRows, [34, 12, 54]));
+
+        const partsExpr = rules.map(hit => String(hit.points)).join(" + ");
+        const eqP = dom("p");
+        eqP.appendChild(
+          dom("small", "", r.pointsEquation(partsExpr, data.raw_score, data.score, maxScore, Boolean(data.is_capped)))
+        );
+        sec1.appendChild(eqP);
+      } else {
+        sec1.appendChild(dom("p", "", r.noRules));
+      }
+      frag.appendChild(sec1);
+
+      // 2. Headers & Authentication Trust Status (Distinguishing Printed PDF vs RFC 5322 vs Unknown)
+      const sec2 = dom("section", "report-card");
+      sec2.appendChild(dom("h2", "", r.sec2Title));
+      const hdrs = data.headers || {};
+      const auth = data.authentication || {};
+      const headerProvenance = resolveHeaderProvenance(uiFormat, hdrs);
+
+      const sourceRow = dom("div", "header-source-row");
+      sourceRow.appendChild(dom("strong", "", r.headerSourceLabel));
+      if (headerProvenance === "printed_pdf_text") {
+        sourceRow.appendChild(dom("span", "badge-status badge-unverified", r.headerSourcePdf));
+        sec2.appendChild(sourceRow);
+        const pdfCallout = dom("div", "callout callout-warn");
+        pdfCallout.append(dom("strong", "", r.pdfHeaderNoticeTitle), document.createTextNode(r.pdfHeaderNoticeBody));
+        sec2.appendChild(pdfCallout);
+      } else if (headerProvenance === "rfc5322_headers") {
+        sourceRow.appendChild(dom("span", "badge-status badge-verified", r.headerSourceRfc));
+        sourceRow.appendChild(dom("small", "", r.rfcHeaderNoticeBody));
+        sec2.appendChild(sourceRow);
+      } else {
+        sourceRow.appendChild(dom("span", "badge-status badge-unverified", r.headerSourceUnknown));
+        sec2.appendChild(sourceRow);
+        const unkCallout = dom("div", "callout callout-warn");
+        unkCallout.append(dom("strong", "", r.unknownHeaderNoticeTitle), document.createTextNode(r.unknownHeaderNoticeBody));
+        sec2.appendChild(unkCallout);
+      }
+
+      let provCellParts = [];
+      let claimTag = "";
+      if (headerProvenance === "printed_pdf_text" || auth.trust_status === "not_applicable_pdf") {
+        const authPdfCallout = dom("div", "callout callout-offline");
+        authPdfCallout.append(dom("strong", "", r.authPdfTitle), document.createTextNode(r.authPdfBody));
+        sec2.appendChild(authPdfCallout);
+        provCellParts = [dom("span", "badge-status badge-neutral", r.badgePdfAuth)];
+      } else if (headerProvenance === "unknown" || auth.trust_status === "unknown_format" || !auth.present_in_format) {
+        const authUnkCallout = dom("div", "callout callout-offline");
+        authUnkCallout.append(dom("strong", "", r.authUnknownTitle), document.createTextNode(r.authUnknownBody));
+        sec2.appendChild(authUnkCallout);
+        provCellParts = [dom("span", "badge-status badge-neutral", r.badgeUnknownAuth)];
+      } else if (auth.is_verified && auth.trust_status === "verified") {
+        const okCallout = dom("div", "callout callout-ok");
+        okCallout.append(
+          dom("strong", "", r.authTrustedTitle),
+          document.createTextNode(r.authTrustedBody),
+          codeLtr(auth.trusted_authserv_id_defanged || ""),
+          document.createTextNode(".")
+        );
+        sec2.appendChild(okCallout);
+        provCellParts = [
+          dom("span", "badge-status badge-verified", r.badgeVerified),
+          document.createTextNode(" "),
+          codeLtr(auth.trusted_authserv_id_defanged || "")
+        ];
+      } else {
+        const unvCallout = dom("div", "callout callout-warn");
+        unvCallout.append(dom("strong", "", r.authUnverifiedTitle), document.createTextNode(r.authUnverifiedBody));
+        sec2.appendChild(unvCallout);
+        provCellParts = [dom("span", "badge-status badge-unverified", r.badgeUnverified)];
+        if (auth.authserv_id_defanged) {
+          provCellParts.push(document.createTextNode(" "), codeLtr(auth.authserv_id_defanged));
+        }
+        claimTag = r.claimSuffix;
+      }
+
+      const makeMechCell = val => {
+        const parts = [codeLtr(val || "unknown")];
+        if (claimTag) {
+          parts.push(document.createTextNode(" "), dom("small", "", claimTag));
+        }
+        return parts;
+      };
+      sec2.appendChild(
+        buildTable(
+          ["SPF", "DKIM", "DMARC", r.colAuthProv],
+          [[makeMechCell(auth.spf), makeMechCell(auth.dkim), makeMechCell(auth.dmarc), provCellParts]],
+          [18, 18, 18, 46]
+        )
+      );
+
+      const kv = dom("ul", "kv-list");
+      const addKv = (label, contentNode) => {
+        const li = dom("li");
+        li.append(dom("strong", "", label), document.createTextNode(" "), contentNode);
+        kv.appendChild(li);
+      };
+      addKv(r.hdrFrom, formatAddressNode(hdrs.from_addr, r));
+      addKv(r.hdrReplyTo, formatAddressNode(hdrs.reply_to, r));
+      addKv(r.hdrReturnPath, formatAddressNode(hdrs.return_path, r));
+      if (Array.isArray(hdrs.to_addrs) && hdrs.to_addrs.length > 0) {
+        const toFrag = document.createDocumentFragment();
+        hdrs.to_addrs.forEach((addr, idx) => {
+          if (idx > 0) toFrag.appendChild(document.createTextNode(", "));
+          toFrag.appendChild(formatAddressNode(addr, r));
+        });
+        addKv(r.hdrTo, toFrag);
+      }
+      addKv(r.hdrSubject, bdiText(hdrs.subject || r.emptyVal));
+      addKv(r.hdrDate, hdrs.date ? codeLtr(hdrs.date) : dom("em", "", r.missingVal));
+      if (headerProvenance === "rfc5322_headers" || hdrs.message_id) {
+        addKv(r.hdrMessageId, hdrs.message_id ? codeLtr(hdrs.message_id) : dom("em", "", r.missingVal));
+      }
+      if (hdrs.has_duplicate_from) {
+        addKv(r.hdrDupFrom, dom("span", "badge-status badge-mismatch", r.dupFromYes));
+      }
+      sec2.appendChild(kv);
+
+      if (Array.isArray(hdrs.received_chain) && hdrs.received_chain.length > 0) {
+        sec2.appendChild(dom("h3", "", r.receivedHeading(hdrs.received_chain.length)));
+        const hopRows = hdrs.received_chain.map(hop => [
+          codeLtr(String(hop.hop_index)),
+          hop.from_host ? codeLtr(hop.from_host) : "—",
+          hop.by_host ? codeLtr(hop.by_host) : "—",
+          hop.ip_defanged ? codeLtr(hop.ip_defanged) : "—",
+          hop.timestamp ? codeLtr(hop.timestamp) : "—"
+        ]);
+        sec2.appendChild(
+          buildTable([r.colHop, r.colFromHost, r.colByHost, r.colHopIp, r.colHopTime], hopRows, [10, 24, 24, 18, 24])
+        );
+      }
+
+      const warnings = [
+        ...(Array.isArray(auth.conflicts) ? auth.conflicts : []),
+        ...(Array.isArray(hdrs.anomalies) ? hdrs.anomalies : [])
+      ];
+      if (warnings.length > 0) {
+        sec2.appendChild(dom("h3", "", r.anomaliesHeading));
+        const warnUl = dom("ul", "limitations-list");
+        warnings.forEach(w => {
+          const li = dom("li");
+          li.appendChild(bdiText(w));
+          warnUl.appendChild(li);
+        });
+        sec2.appendChild(warnUl);
+      }
+      frag.appendChild(sec2);
+
+      // 3. Defanged Indicators, Attachments & Skipped Reputation Checks
+      const sec3 = dom("section", "report-card");
+      sec3.appendChild(dom("h2", "", r.sec3Title));
+      const skipped = data.skipped_checks || {};
+      const skippedRecords = Array.isArray(skipped.records) ? skipped.records : [];
+      if (skippedRecords.length > 0) {
+        sec3.appendChild(dom("p", "", r.skippedSummary(skipped.unverified_count ?? skippedRecords.length, skipped.total_count ?? skippedRecords.length)));
+        const skippedRows = skippedRecords.map(rec => {
+          const typeLabel = l === "ar" ? (rec.ioc_type_ar || rec.ioc_type) : rec.ioc_type;
+          const extraCodeCls = rec.ioc_type === "url" ? "url-ioc" : rec.ioc_type === "sha256" ? "hash" : "";
+          let noteText = rec.detail || rec.status;
+          if (rec.status === "SKIPPED_OFFLINE") noteText = r.noteSkippedOffline;
+          else if (rec.status === "SKIPPED_NON_ROUTABLE") noteText = l === "ar" ? r.noteNonRoutable : (rec.detail || r.noteNonRoutable);
+          return [typeLabel, codeLtr(rec.ioc_defanged, extraCodeCls), codeLtr(rec.status), bdiText(noteText)];
+        });
+        sec3.appendChild(
+          buildTable([r.colIocType, r.colIocVal, r.colIocStatus, r.colIocNote], skippedRows, [14, 40, 21, 25])
+        );
+      } else {
+        sec3.appendChild(dom("p", "", r.noEnrichable));
+      }
+
+      const iocs = data.iocs || {};
+      const urls = Array.isArray(iocs.urls) ? iocs.urls : [];
+      if (urls.length > 0) {
+        sec3.appendChild(dom("h3", "", r.urlsHeading(urls.length)));
+        const urlRows = urls.map(link => {
+          let mismatchCell = "—";
+          if (link.has_domain_mismatch) {
+            mismatchCell = [
+              dom("span", "badge-status badge-mismatch", r.badgeMismatch),
+              document.createTextNode(" " + r.displaysDomain),
+              codeLtr(link.anchor_domain_defanged || "")
+            ];
+          } else if (link.anchor_text) {
+            mismatchCell = bdiText(link.anchor_text);
+          }
+          return [
+            codeLtr(link.url_defanged, "url-ioc"),
+            codeLtr(link.host_defanged),
+            codeLtr(link.source),
+            mismatchCell
+          ];
+        });
+        sec3.appendChild(buildTable([r.colUrl, r.colHost, r.colSource, r.colMismatch], urlRows, [40, 24, 12, 24]));
+      }
+
+      const domains = Array.isArray(iocs.domains) ? iocs.domains : [];
+      if (domains.length > 0) {
+        sec3.appendChild(dom("h3", "", r.domainsHeading(domains.length)));
+        const domList = dom("ul", "chip-list");
+        domains.forEach(d => {
+          const li = dom("li");
+          li.appendChild(codeLtr(d));
+          domList.appendChild(li);
+        });
+        sec3.appendChild(domList);
+      }
+
+      const ips = Array.isArray(iocs.ips) ? iocs.ips : [];
+      if (ips.length > 0) {
+        sec3.appendChild(dom("h3", "", r.ipsHeading(ips.length)));
+        const ipRows = ips.map(ipObj => [
+          codeLtr(ipObj.ip_defanged),
+          codeLtr(`IPv${ipObj.version}`),
+          ipObj.is_routable ? r.routableYes : (l === "ar" ? r.routableNo : (ipObj.reason_non_routable || r.routableNo)),
+          codeLtr(ipObj.source)
+        ]);
+        sec3.appendChild(buildTable([r.colIp, r.colIpVer, r.colRoutable, r.colSource], ipRows, [32, 14, 38, 16]));
+      }
+
+      const attachments = Array.isArray(iocs.attachments) ? iocs.attachments : [];
+      if (attachments.length > 0) {
+        sec3.appendChild(dom("h3", "", r.attachmentsHeading(attachments.length)));
+        const attRows = attachments.map(att => [
+          codeLtr(att.filename),
+          codeLtr(att.content_type),
+          codeLtr(String(att.size_bytes)),
+          codeLtr(att.sha256, "hash")
+        ]);
+        sec3.appendChild(buildTable([r.colAttName, r.colAttType, r.colAttSize, r.colAttHash], attRows, [26, 20, 12, 42]));
+      }
+      frag.appendChild(sec3);
+
+      // 4. Parser Safety Bounds & Offline Limitations
+      const sec4 = dom("section", "report-card");
+      sec4.appendChild(dom("h2", "", r.sec4Title));
+      const limUl = dom("ul", "limitations-list");
+      const maxMb = Math.round(((lim.max_upload_bytes || MAX_BYTES) / (1024 * 1024)));
+      const pdfInflateMb = Math.round(((lim.max_pdf_inflate_bytes || (16 * 1024 * 1024)) / (1024 * 1024)));
+      const boundsText = lim.is_truncated
+        ? r.limBoundsTruncated
+        : r.limBoundsOk(
+            maxMb,
+            lim.max_mime_parts || 500,
+            lim.max_mime_depth || 50,
+            lim.max_pdf_streams || 600,
+            pdfInflateMb
+          );
+      [boundsText, r.limPassive, r.limOffline, r.limGuidance].forEach(line => {
+        limUl.appendChild(dom("li", "", line));
+      });
+      sec4.appendChild(limUl);
+      frag.appendChild(sec4);
+
+      return frag;
     }
 
     function syncView(focusHeading = false) {
@@ -298,6 +1287,7 @@ html[data-theme="dark"] {
       $("result-view").hidden = !result;
       $(result ? "analysis-link" : "result-link").removeAttribute("aria-current");
       $(result ? "result-link" : "analysis-link").setAttribute("aria-current", "page");
+      renderBatchPanel();
       if (focusHeading) {
         document.querySelector("aside").classList.remove("expanded");
         $("menu").setAttribute("aria-expanded", "false");
@@ -313,16 +1303,19 @@ html[data-theme="dark"] {
     function renderReportView() {
       const l = currentLang();
       const t = I18N[l];
-      $("empty-result").hidden = Boolean(state.reportData);
-      if (!state.reportData) {
-        $("results").replaceChildren();
+      const report = getSelectedReport();
+      renderSessionSwitcher();
+      $("empty-result").hidden = Boolean(report);
+      const container = $("results");
+      container.replaceChildren();
+      if (!report) {
         $("report-toolbar").hidden = true;
         document.title = t.pageTitle;
         return;
       }
-      $("results").innerHTML = state.reportData.html[l];
+      container.appendChild(buildStructuredReportDom(report, l));
       $("report-toolbar").hidden = false;
-      const stem = state.reportData.filename.replace(/\.eml$/i, "");
+      const stem = String(report.filename || "report").replace(/\.(eml|pdf)$/i, "");
       document.title = `${t.reportTitlePrefix} - ${stem} (${l.toUpperCase()})`;
     }
 
@@ -339,7 +1332,6 @@ html[data-theme="dark"] {
       $("title").textContent = t.title;
       $("intro").textContent = t.intro;
       $("upload-heading").textContent = t.uploadHeading;
-      $("analyze").textContent = t.analyzeBtn;
       $("limit").textContent = t.limit;
       $("sample-heading").textContent = t.sampleHeading;
       $("sample-hint").textContent = t.sampleHint;
@@ -347,126 +1339,212 @@ html[data-theme="dark"] {
       $("print-hint").textContent = t.printHint;
       $("file").setAttribute("aria-label", t.fileAria);
 
+      updateAnalyzeButtonState();
       renderSampleButtons();
       renderSelectedSource();
-      renderStatus(null);
+      renderStatus();
+      renderBatchPanel();
       renderReportView();
-      const hasFile = $("file").files && $("file").files.length > 0;
-      $("analyze").disabled = state.busy || !hasFile;
     }
 
-    async function executeAnalysisRequest(url, options, activeSource) {
-      state.activeSource = activeSource;
-      state.errorCode = null;
-      state.serverErrorMsg = null;
-      renderSampleButtons();
-      renderSelectedSource();
-      setControlsBusy(true);
-      renderStatus(activeSource.filename);
+    async function analyzeSingleItem(item) {
+      item.status = "analyzing";
+      renderStatus();
+      renderBatchPanel();
 
+      const l = currentLang();
+      if (item.kind === "upload") {
+        const file = item.file;
+        const lowerName = file.name.toLowerCase();
+        const isPdf = lowerName.endsWith(".pdf");
+        const isEml = lowerName.endsWith(".eml");
+        if (!isEml && !isPdf) {
+          item.status = "error";
+          item.errorCode = "invalid_extension";
+          return;
+        }
+        if (file.size === 0) {
+          item.status = "error";
+          item.errorCode = "empty_file";
+          return;
+        }
+        if (file.size > MAX_BYTES) {
+          item.status = "error";
+          item.errorCode = "oversized_file";
+          return;
+        }
+
+        try {
+          const resp = await fetch("/analyze?lang=" + encodeURIComponent(l), {
+            method: "POST",
+            headers: {
+              "Content-Type": isPdf ? "application/pdf" : "message/rfc822",
+              "Accept": "application/json",
+              "X-Filename": encodeURIComponent(file.name)
+            },
+            body: file
+          });
+          let payload = null;
+          try {
+            payload = await resp.json();
+          } catch (_jsonErr) {
+            payload = null;
+          }
+          if (!resp.ok || !payload || !payload.ok) {
+            item.status = "error";
+            item.errorCode = (payload && payload.error_code) || (resp.status === 413 ? "oversized_file" : resp.status === 400 ? "invalid_eml" : "server_error");
+            item.serverErrorMsg = (payload && payload.message) || null;
+            return;
+          }
+          item.status = "done";
+          item.reportData = payload;
+        } catch (_netErr) {
+          item.status = "error";
+          item.errorCode = "server_error";
+        } finally {
+          item.file = null;
+        }
+        return;
+      }
+
+      // Sample analysis
       try {
-        const resp = await fetch(url, options);
+        const resp = await fetch(
+          "/analyze?sample=" + encodeURIComponent(item.sampleId) + "&lang=" + encodeURIComponent(l),
+          {
+            method: "POST",
+            headers: { "Accept": "application/json" }
+          }
+        );
         let payload = null;
         try {
           payload = await resp.json();
         } catch (_jsonErr) {
           payload = null;
         }
-
         if (!resp.ok || !payload || !payload.ok) {
-          state.reportData = null;
-          state.errorCode = (payload && payload.error_code) || (resp.status === 413 ? "oversized_file" : resp.status === 400 ? "invalid_eml" : "server_error");
-          state.serverErrorMsg = (payload && payload.message) || null;
-          renderReportView();
-          renderStatus(null);
+          item.status = "error";
+          item.errorCode = (payload && payload.error_code) || "server_error";
+          item.serverErrorMsg = (payload && payload.message) || null;
           return;
         }
-
-        state.reportData = payload;
-        location.hash = "result";
-        state.errorCode = null;
-        state.serverErrorMsg = null;
-        renderStatus(null);
-        renderReportView();
+        item.status = "done";
+        item.reportData = payload;
       } catch (_netErr) {
-        state.reportData = null;
-        state.errorCode = "server_error";
-        state.serverErrorMsg = null;
-        renderReportView();
-        renderStatus(null);
-      } finally {
-        setControlsBusy(false);
+        item.status = "error";
+        item.errorCode = "server_error";
       }
     }
 
-    async function runUploadedFile() {
-      const file = $("file").files && $("file").files[0];
-      if (!file) {
-        state.errorCode = "choose_first";
-        state.serverErrorMsg = null;
-        renderStatus(null);
+    async function runBatchItems(newItems, { autoOpenSingle = false } = {}) {
+      state.topErrorCode = null;
+      state.topServerErrorMsg = null;
+      state.manualSelectDuringBatch = false;
+      state.activeBatchIds = newItems.map(it => it.id);
+      state.sessionItems = [...newItems, ...state.sessionItems];
+      setControlsBusy(true);
+      renderStatus();
+      renderBatchPanel();
+
+      let cursor = 0;
+      const workerCount = Math.min(BATCH_CONCURRENCY, newItems.length);
+      const workers = Array.from({ length: workerCount }, async () => {
+        while (cursor < newItems.length) {
+          const current = newItems[cursor++];
+          await analyzeSingleItem(current);
+          if (current.status === "done" && !state.selectedItemId) {
+            state.selectedItemId = current.id;
+            renderReportView();
+          }
+          renderStatus();
+          renderBatchPanel();
+        }
+      });
+
+      await Promise.all(workers);
+
+      const firstSuccess = newItems.find(it => it.status === "done");
+      if (firstSuccess && !state.manualSelectDuringBatch) {
+        state.selectedItemId = firstSuccess.id;
+      } else if (!firstSuccess && newItems.length === 1 && newItems[0].status === "error") {
+        state.topErrorCode = newItems[0].errorCode;
+        state.topServerErrorMsg = newItems[0].serverErrorMsg;
+      }
+
+      setControlsBusy(false);
+      renderStatus();
+      renderBatchPanel();
+      renderReportView();
+
+      if (autoOpenSingle && newItems.length === 1 && firstSuccess) {
+        location.hash = "result";
+      }
+    }
+
+    async function runUploadedFiles() {
+      if (!state.pendingFiles || state.pendingFiles.length === 0) {
+        state.topErrorCode = "choose_first";
+        state.topServerErrorMsg = null;
+        renderStatus();
         return;
       }
-      state.activeSource = { kind: "upload", filename: file.name };
+      const filesToRun = [...state.pendingFiles];
+      state.pendingFiles = [];
+      $("file").value = "";
+      state.activeSource = { kind: "upload", filenames: filesToRun.map(f => f.name) };
       renderSampleButtons();
       renderSelectedSource();
 
-      const lowerName = file.name.toLowerCase();
-      const isPdf = lowerName.endsWith(".pdf");
-      const isEml = lowerName.endsWith(".eml");
-      if (!isEml && !isPdf) {
-        state.reportData = null;
-        state.errorCode = "invalid_extension";
-        state.serverErrorMsg = null;
-        renderReportView();
-        renderStatus(null);
-        return;
-      }
-      if (file.size === 0) {
-        state.reportData = null;
-        state.errorCode = "empty_file";
-        state.serverErrorMsg = null;
-        renderReportView();
-        renderStatus(null);
-        return;
-      }
-      if (file.size > MAX_BYTES) {
-        state.reportData = null;
-        state.errorCode = "oversized_file";
-        state.serverErrorMsg = null;
-        renderReportView();
-        renderStatus(null);
-        return;
-      }
+      const items = filesToRun.map(file => ({
+        id: "item-" + (++nextItemSeq),
+        kind: "upload",
+        filename: file.name,
+        status: "queued",
+        reportData: null,
+        errorCode: null,
+        serverErrorMsg: null,
+        file
+      }));
 
-      const l = currentLang();
-      await executeAnalysisRequest(
-        "/analyze?lang=" + encodeURIComponent(l),
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": isPdf ? "application/pdf" : "message/rfc822",
-            "Accept": "application/json",
-            "X-Filename": encodeURIComponent(file.name)
-          },
-          body: file
-        },
-        { kind: "upload", filename: file.name }
-      );
+      await runBatchItems(items, { autoOpenSingle: items.length === 1 });
     }
 
     async function runSample(sampleId, filename) {
+      state.pendingFiles = [];
       $("file").value = "";
-      $("analyze").disabled = true;
-      const l = currentLang();
-      await executeAnalysisRequest(
-        "/analyze?sample=" + encodeURIComponent(sampleId) + "&lang=" + encodeURIComponent(l),
-        {
-          method: "POST",
-          headers: { "Accept": "application/json" }
-        },
-        { kind: "sample", sampleId, filename }
-      );
+      state.activeSource = { kind: "sample", sampleId, filenames: [filename] };
+      renderSampleButtons();
+      renderSelectedSource();
+
+      const item = {
+        id: "item-" + (++nextItemSeq),
+        kind: "sample",
+        sampleId,
+        filename,
+        status: "queued",
+        reportData: null,
+        errorCode: null,
+        serverErrorMsg: null,
+        file: null
+      };
+
+      await runBatchItems([item], { autoOpenSingle: true });
+    }
+
+    function setSelectedFiles(fileList) {
+      const files = Array.from(fileList || []);
+      state.pendingFiles = files;
+      state.topErrorCode = null;
+      state.topServerErrorMsg = null;
+      if (files.length > 0) {
+        state.activeSource = { kind: "upload", filenames: files.map(f => f.name) };
+      } else if (state.activeSource && state.activeSource.kind === "upload") {
+        state.activeSource = null;
+      }
+      updateAnalyzeButtonState();
+      renderSampleButtons();
+      renderSelectedSource();
+      renderStatus();
     }
 
     const dropZone = $("drop-zone");
@@ -487,32 +1565,16 @@ html[data-theme="dark"] {
       dropZone.classList.remove("dragging");
       if (state.busy) return;
       const files = event.dataTransfer.files;
-      if (files.length !== 1) {
-        $("file").value = "";
-        $("file").onchange();
-        state.errorCode = "single_file";
-        renderStatus(null);
-        return;
+      if (!files || files.length === 0) return;
+      try {
+        $("file").files = files;
+      } catch (_assignErr) {
+        // Browsers that disallow programmatic FileList assignment still use state.pendingFiles
       }
-      $("file").files = files;
-      $("file").onchange();
+      setSelectedFiles(files);
     };
     $("file").onchange = () => {
-      const file = $("file").files && $("file").files[0];
-      state.errorCode = null;
-      state.serverErrorMsg = null;
-      if (file) {
-        state.activeSource = { kind: "upload", filename: file.name };
-        $("analyze").disabled = false;
-      } else {
-        if (state.activeSource && state.activeSource.kind === "upload") {
-          state.activeSource = null;
-        }
-        $("analyze").disabled = true;
-      }
-      renderSampleButtons();
-      renderSelectedSource();
-      renderStatus(null);
+      setSelectedFiles($("file").files);
     };
 
     $("theme").onclick = () => {
@@ -525,7 +1587,7 @@ html[data-theme="dark"] {
       $("menu").setAttribute("aria-expanded", String(expanded));
     };
 
-    $("analyze").onclick = () => runUploadedFile();
+    $("analyze").onclick = () => runUploadedFiles();
     $("lang").onchange = () => applyLanguage();
     $("download").onclick = () => window.print();
 

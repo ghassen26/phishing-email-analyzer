@@ -152,6 +152,7 @@ class ParsedEmail:
     is_truncated: bool = False
     truncation_reasons: tuple[str, ...] = ()
     is_pdf_document: bool = False
+    source_format: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

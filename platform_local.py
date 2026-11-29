@@ -11,10 +11,13 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import sys
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from phishing_analyzer.cli import InputValidationError, _verify_looks_like_email
 from phishing_analyzer.config import (
+    EnvSettings,
+    ScoringConfig,
     load_env_settings,
     load_scoring_config,
     resolve_trusted_authserv_ids,
@@ -29,16 +32,20 @@ from phishing_analyzer.extractor import (
     extract_iocs,
 )
 from phishing_analyzer.models import (
+    EmailAddress,
     EnrichmentSummary,
     IOCBundle,
     IOCType,
-    LookupStatus,
     ParsedEmail,
     ScoreResult,
-    Verdict,
 )
-from phishing_analyzer.parser import parse_eml_bytes
-from phishing_analyzer.pdf_parser import PDFValidationError, parse_pdf_bytes
+from phishing_analyzer.parser import MAX_MIME_DEPTH, MAX_MIME_PARTS, parse_eml_bytes
+from phishing_analyzer.pdf_parser import (
+    MAX_PDF_STREAMS,
+    MAX_TOTAL_INFLATE_BYTES,
+    PDFValidationError,
+    parse_pdf_bytes,
+)
 from phishing_analyzer.report import defang_free_text, redact_sensitive_strings
 from phishing_analyzer.scoring import score_email
 
@@ -175,54 +182,71 @@ input[type="file"]{font:inherit;max-width:100%}
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
 .toolbar[hidden]{display:none!important}
 .toolbar-hint{font-size:13px;color:#46615f}
-.report-hero{border-top:5px solid #488978}
-.report-hero.verdict-clean{border-top-color:#2b7a5b}
+.report-hero{border-top:5px solid #6b7882}
+.report-hero.verdict-clean{border-top-color:#6b7882}
 .report-hero.verdict-suspicious{border-top-color:#c2780e}
 .report-hero.verdict-malicious{border-top-color:#b92c28}
-.verdict-row{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:6px 0 12px}
-.verdict-badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700;font-size:15px}
-.verdict-clean .verdict-badge{background:#e3f3ec;color:#16563d;border:1px solid #9fd2bc}
-.verdict-suspicious .verdict-badge{background:#fef3df;color:#8a4f00;border:1px solid #efb968}
-.verdict-malicious .verdict-badge{background:#fde8e8;color:#8e1b18;border:1px solid #e69a98}
-.score-box{font-size:30px;font-weight:700;color:#123438}
-.score-sub{font-size:13px;color:#46615f;margin-top:2px}
+.verdict-row{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:6px 0 12px}
+.verdict-badge{display:inline-flex;align-items:center;padding:6px 13px;border-radius:999px;font-weight:700;font-size:15px;border:1px solid #768491;background:#e9eef2;color:#344452}
+.verdict-clean .verdict-badge{background:#e9eef2;color:#344452;border-color:#768491}
+.verdict-suspicious .verdict-badge{background:#fef3df;color:#7a4400;border-color:#c8882a}
+.verdict-malicious .verdict-badge{background:#fde8e8;color:#821815;border-color:#cf6663}
+.score-box{font-size:28px;font-weight:700;color:#123438;line-height:1.15}
+.score-sub{font-size:13px;color:#46615f;margin-top:4px}
 .meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin:12px 0;padding:12px;background:#f7faf9;border:1px solid #dce7e4;border-radius:8px;font-size:14px}
-.meta-item span{display:block;font-size:12px;color:#4c6765}
+.meta-item span{display:block;font-size:12px;color:#4c6765;margin-bottom:2px}
 .callout{padding:11px 14px;border-radius:8px;margin:10px 0;font-size:14px}
-.callout-offline{background:#edf4f8;border-inline-start:4px solid #2b6cb0;color:#173b5e}
-.callout-warn{background:#fff8e8;border-inline-start:4px solid #c2780e;color:#663c00}
+.callout-offline{background:#edf4f8;border-inline-start:4px solid #23619c;color:#143554}
+.callout-warn{background:#fff8e8;border-inline-start:4px solid #b56c05;color:#5e3700}
 .callout-danger{background:#fdf0ef;border-inline-start:4px solid #b92c28;color:#6e1715}
-.callout-ok{background:#e8f5ee;border-inline-start:4px solid #2b7a5b;color:#154934}
+.callout-ok{background:#e8f5ee;border-inline-start:4px solid #236b4e;color:#13422e}
 table{border-collapse:collapse;width:100%;table-layout:fixed;margin:8px 0;font-size:14px}
 th,td{text-align:start;vertical-align:top;padding:8px 9px;border-bottom:1px solid #dce5e2;overflow-wrap:anywhere;word-break:break-word}
 th{background:#f4f8f7;color:#16383c;font-weight:600;border-bottom:2px solid #c5d5d1}
-code.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;text-align:left;font-family:Consolas,'Courier New',monospace;font-size:.88em;background:#f1f5f4;color:#132f33;padding:2px 6px;border-radius:4px;overflow-wrap:anywhere;word-break:normal}
+code.ltr{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;text-align:left;font-family:Consolas,'Courier New',monospace;font-size:.88em;background:#f1f5f4;color:#132f33;border:1px solid #c6d5d0;padding:2px 6px;border-radius:4px;overflow-wrap:anywhere;word-break:normal}
 code.ltr.hash,code.ltr.url-ioc{word-break:break-all}
-.rule-id{display:inline-block;margin-top:2px;font-size:12px;color:#42605d}
-.badge-status{display:inline-block;padding:2px 7px;border-radius:5px;font-size:12px;font-weight:600}
-.badge-unverified{background:#fff3d6;color:#7a4600;border:1px solid #ecc371}
-.badge-verified{background:#e3f3ec;color:#16563d;border:1px solid #9fd2bc}
-.badge-mismatch{background:#fde8e8;color:#8e1b18;border:1px solid #e69a98}
+.evidence-text{unicode-bidi:isolate;font-family:Consolas,'Courier New',monospace;font-size:.9em;white-space:pre-wrap;overflow-wrap:anywhere}
+.rule-id{display:inline-block;margin-top:3px;font-size:12px;color:#42605d}
+.badge-status{display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600;border:1px solid transparent}
+.badge-unverified{background:#fff3d6;color:#6e3f00;border-color:#d49b38}
+.badge-verified{background:#e3f3ec;color:#144d36;border-color:#74b59a}
+.badge-mismatch{background:#fde8e8;color:#821815;border-color:#cf6663}
+.badge-neutral{background:#e9eef2;color:#344452;border-color:#768491}
 .kv-list{margin:8px 0;padding:0;list-style:none;font-size:14px}
-.kv-list li{padding:4px 0;border-bottom:1px dashed #e2ebe8}
+.kv-list li{padding:5px 0;border-bottom:1px dashed #c8d6d2}
 .kv-list li:last-child{border-bottom:0}
+.chip-list{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0;list-style:none}
 .limitations-list{margin:8px 0;padding-inline-start:20px;font-size:14px}
 .limitations-list li{margin:5px 0}
 small{color:#46615f}
 @page{size:A4 portrait;margin:11mm 13mm}
 @media print{
-  header,.hero-intro,.panel,#status,#report-toolbar,.no-print{display:none!important}
+  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#analysis-view,.no-print{display:none!important}
+  #result-view{display:block!important}
   html,body{background:#fff!important;color:#111!important;font-size:9.5pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
-  section.report-card{border:1px solid #cfd8d6!important;border-radius:6px!important;padding:10px 12px!important;margin:0 0 8px 0!important;box-shadow:none!important}
-  .score-box{font-size:19pt}
-  .meta-grid{margin:8px 0;padding:8px 10px;gap:8px}
+  section.report-card{background:#fff!important;color:#111!important;border:1px solid #cfd8d6!important;border-radius:6px!important;padding:10px 12px!important;margin:0 0 8px 0!important;box-shadow:none!important}
+  .score-box,h1,h2,h3{color:#111!important}
+  .score-box{font-size:18pt}
+  .score-sub,.meta-item span,.rule-id,small{color:#3d5250!important}
+  .meta-grid{background:#f7faf9!important;border:1px solid #cfd8d6!important;margin:8px 0;padding:8px 10px;gap:8px}
   .callout{padding:8px 11px;margin:7px 0;font-size:9pt}
+  .callout-offline{background:#edf4f8!important;color:#143554!important;border-inline-start-color:#23619c!important}
+  .callout-warn{background:#fff8e8!important;color:#5e3700!important;border-inline-start-color:#b56c05!important}
+  .callout-danger{background:#fdf0ef!important;color:#6e1715!important;border-inline-start-color:#b92c28!important}
+  .callout-ok{background:#e8f5ee!important;color:#13422e!important;border-inline-start-color:#236b4e!important}
+  .verdict-clean .verdict-badge,.badge-neutral{background:#e9eef2!important;color:#344452!important;border-color:#768491!important}
+  .verdict-suspicious .verdict-badge,.badge-unverified{background:#fef3df!important;color:#6e3f00!important;border-color:#c8882a!important}
+  .verdict-malicious .verdict-badge,.badge-mismatch{background:#fde8e8!important;color:#821815!important;border-color:#cf6663!important}
+  .badge-verified{background:#e3f3ec!important;color:#144d36!important;border-color:#74b59a!important}
+  .gauge-track{stroke:#cfd8d6!important}
   h2{font-size:12.5pt;margin:0 0 5px;break-after:avoid;page-break-after:avoid}
   h3{font-size:10.2pt;margin:8px 0 4px;break-after:avoid;page-break-after:avoid}
   table{font-size:8.6pt;table-layout:fixed;width:100%;margin:5px 0}
+  th{background:#f4f8f7!important;color:#16383c!important;border-bottom:2px solid #c5d5d1!important}
+  td{color:#111!important;border-bottom:1px solid #dce5e2!important}
   th,td{padding:4px 6px}
-  code.ltr{font-size:8pt;background:#f4f6f6!important;border:1px solid #e1e7e6;padding:1px 4px}
+  code.ltr{font-size:8pt;background:#f4f6f6!important;color:#111!important;border:1px solid #d4dddc!important;padding:1px 4px}
   thead{display:table-header-group}
   tr,.callout,.meta-grid,.report-hero,.kv-list,.kv-list li{break-inside:avoid;page-break-inside:avoid}
 }
@@ -279,13 +303,279 @@ def sanitize_upload_filename(raw_header: str | None) -> str:
     return basename[:120]
 
 
+def _clean_text(val: object, secrets: tuple[str, ...], *, defang: bool = True) -> str:
+    """Normalize whitespace, optionally defang indicators, and scrub any secrets without HTML-escaping."""
+    compact = " ".join(str(val).split())
+    processed = defang_free_text(compact) if defang else compact
+    return redact_sensitive_strings(processed, secrets)
+
+
+def _defang_ioc_value(ioc_type: IOCType, ioc_val: str, secrets: tuple[str, ...]) -> str:
+    if ioc_type == IOCType.URL:
+        return _clean_text(defang_url(ioc_val), secrets, defang=True)
+    if ioc_type == IOCType.DOMAIN:
+        return _clean_text(defang_domain(ioc_val), secrets, defang=False)
+    if ioc_type == IOCType.IP:
+        return _clean_text(defang_ip(ioc_val), secrets, defang=False)
+    return _clean_text(ioc_val, secrets, defang=False)
+
+
+def _serialize_email_address(
+    addr: EmailAddress | None, secrets: tuple[str, ...]
+) -> dict[str, str] | None:
+    if addr is None:
+        return None
+    return {
+        "display_name": _clean_text(addr.display_name, secrets) if addr.display_name else "",
+        "address_defanged": (
+            _clean_text(defang_email(addr.address), secrets, defang=False) if addr.address else ""
+        ),
+        "domain_defanged": (
+            _clean_text(defang_domain(addr.domain), secrets, defang=False) if addr.domain else ""
+        ),
+        "raw_defanged": _clean_text(addr.raw, secrets) if addr.raw else "",
+    }
+
+
+SUPPORTED_SOURCE_FORMATS: frozenset[str] = frozenset({"eml", "pdf"})
+
+
+def resolve_parser_format(parsed_email: ParsedEmail) -> str:
+    """Derive normalized input format strictly from parser output, never defaulting to 'eml'."""
+    raw_fmt = (parsed_email.source_format or "").strip().lower()
+    if raw_fmt in SUPPORTED_SOURCE_FORMATS:
+        if raw_fmt == "eml" and parsed_email.is_pdf_document:
+            return "unknown"
+        if raw_fmt == "pdf" and not parsed_email.is_pdf_document:
+            return "pdf"
+        return raw_fmt
+    if parsed_email.source_format is None and parsed_email.is_pdf_document:
+        return "pdf"
+    return "unknown"
+
+
+def build_structured_evidence(
+    parsed_email: ParsedEmail,
+    iocs: IOCBundle,
+    enrichment: EnrichmentSummary,
+    score_result: ScoreResult,
+    *,
+    source_name: str,
+    analyzed_at_str: str,
+    max_score: int = 100,
+    secrets: tuple[str, ...] = (),
+) -> dict[str, object]:
+    """Serialize analysis results into a hostile-input-safe, defanged structured evidence dict."""
+    hdrs = parsed_email.headers
+    auth = hdrs.auth_results
+    resolved_format = resolve_parser_format(parsed_email)
+    safe_source_name = _clean_text(source_name, secrets, defang=False)
+
+    if resolved_format == "pdf":
+        header_source = "printed_pdf_text"
+        trust_status = "not_applicable_pdf"
+        auth_present = False
+        auth_verified = False
+    elif resolved_format == "eml":
+        header_source = "rfc5322_headers"
+        trust_status = str(auth.trust_status)
+        auth_present = True
+        auth_verified = bool(auth.is_verified)
+    else:
+        header_source = "unknown"
+        trust_status = "unknown_format"
+        auth_present = False
+        auth_verified = False
+
+    return {
+        "ok": True,
+        "filename": safe_source_name,
+        "source_format": resolved_format,
+        "analyzed_at": analyzed_at_str,
+        "verdict": str(score_result.verdict),
+        "verdict_label": _clean_text(score_result.verdict_label, secrets),
+        "score": score_result.score,
+        "max_score": max_score,
+        "raw_score": score_result.raw_score,
+        "thresholds": {
+            "suspicious": score_result.suspicious_threshold,
+            "malicious": score_result.malicious_threshold,
+        },
+        "is_capped": score_result.raw_score > score_result.score,
+        "is_overridden": score_result.is_overridden,
+        "override_reasons": [_clean_text(reason, secrets) for reason in score_result.override_reasons],
+        "verdict_qualifiers": [_clean_text(qual, secrets) for qual in score_result.verdict_qualifiers],
+        "completeness": str(enrichment.completeness),
+        "triggered_rules": [
+            {
+                "rule_id": hit.rule_id,
+                "category": hit.category,
+                "category_ar": AR_CATEGORIES.get(hit.category, hit.category),
+                "points": hit.points,
+                "name_en": hit.description,
+                "name_ar": AR_RULES.get(hit.rule_id, hit.description),
+                "evidence": _clean_text(hit.evidence, secrets),
+            }
+            for hit in score_result.triggered_rules
+        ],
+        "headers": {
+            "header_source": header_source,
+            "is_pdf_document": resolved_format == "pdf",
+            "from_addr": _serialize_email_address(hdrs.from_addr, secrets),
+            "reply_to": _serialize_email_address(hdrs.reply_to, secrets),
+            "return_path": _serialize_email_address(hdrs.return_path, secrets),
+            "to_addrs": [
+                serialized
+                for addr in hdrs.to_addrs
+                if (serialized := _serialize_email_address(addr, secrets)) is not None
+            ],
+            "subject": _clean_text(hdrs.subject, secrets) if hdrs.subject else None,
+            "date": _clean_text(hdrs.date, secrets, defang=False) if hdrs.date else None,
+            "message_id": _clean_text(hdrs.message_id, secrets) if hdrs.message_id else None,
+            "has_duplicate_from": hdrs.has_duplicate_from,
+            "received_chain": [
+                {
+                    "hop_index": hop.hop_index,
+                    "from_host": (
+                        _clean_text(defang_domain(hop.from_host), secrets, defang=False)
+                        if hop.from_host
+                        else None
+                    ),
+                    "by_host": (
+                        _clean_text(defang_domain(hop.by_host), secrets, defang=False)
+                        if hop.by_host
+                        else None
+                    ),
+                    "ip_defanged": (
+                        _clean_text(defang_ip(hop.ip), secrets, defang=False) if hop.ip else None
+                    ),
+                    "timestamp": (
+                        _clean_text(hop.timestamp, secrets, defang=False) if hop.timestamp else None
+                    ),
+                }
+                for hop in hdrs.received_chain
+            ],
+            "anomalies": [_clean_text(anomaly, secrets) for anomaly in hdrs.anomalies],
+        },
+        "authentication": {
+            "present_in_format": auth_present,
+            "trust_status": trust_status,
+            "is_verified": auth_verified,
+            "authserv_id_defanged": (
+                _clean_text(defang_domain(auth.authserv_id), secrets, defang=False)
+                if auth.authserv_id
+                else None
+            ),
+            "trusted_authserv_id_defanged": (
+                _clean_text(defang_domain(auth.trusted_authserv_id), secrets, defang=False)
+                if auth.trusted_authserv_id
+                else None
+            ),
+            "spf": auth.spf,
+            "dkim": auth.dkim,
+            "dmarc": auth.dmarc,
+            "has_conflicting_results": auth.has_conflicting_results,
+            "conflicts": [_clean_text(conflict, secrets) for conflict in auth.conflicts],
+        },
+        "iocs": {
+            "total_count": iocs.total_count,
+            "urls": [
+                {
+                    "url_defanged": _defang_ioc_value(IOCType.URL, link.url, secrets),
+                    "host_defanged": (
+                        _clean_text(defang_ip(link.domain), secrets, defang=False)
+                        if classify_ip(link.domain) is not None
+                        else _clean_text(defang_domain(link.domain), secrets, defang=False)
+                    ),
+                    "scheme": link.scheme,
+                    "source": _clean_text(link.source, secrets, defang=False),
+                    "anchor_text": (
+                        _clean_text(link.anchor_text, secrets) if link.anchor_text else None
+                    ),
+                    "anchor_domain_defanged": (
+                        _clean_text(defang_domain(link.anchor_domain), secrets, defang=False)
+                        if link.anchor_domain
+                        else None
+                    ),
+                    "has_domain_mismatch": link.has_domain_mismatch,
+                    "is_punycode": link.is_punycode,
+                }
+                for link in iocs.urls
+            ],
+            "domains": [
+                _clean_text(defang_domain(domain), secrets, defang=False) for domain in iocs.domains
+            ],
+            "ips": [
+                {
+                    "ip_defanged": _clean_text(defang_ip(ip_obj.ip), secrets, defang=False),
+                    "version": ip_obj.version,
+                    "is_routable": ip_obj.is_routable,
+                    "reason_non_routable": (
+                        _clean_text(ip_obj.reason_non_routable, secrets)
+                        if ip_obj.reason_non_routable
+                        else None
+                    ),
+                    "source": _clean_text(ip_obj.source, secrets, defang=False),
+                }
+                for ip_obj in iocs.ips
+            ],
+            "attachments": [
+                {
+                    "filename": _clean_text(att.filename, secrets, defang=False),
+                    "original_filename": (
+                        _clean_text(att.original_filename, secrets, defang=False)
+                        if att.original_filename
+                        else None
+                    ),
+                    "content_type": _clean_text(att.content_type, secrets, defang=False),
+                    "size_bytes": att.size_bytes,
+                    "sha256": att.sha256,
+                    "extensions": list(att.extensions),
+                }
+                for att in iocs.attachments
+            ],
+        },
+        "skipped_checks": {
+            "completeness": str(enrichment.completeness),
+            "reason": _clean_text(enrichment.reason, secrets) if enrichment.reason else None,
+            "unverified_count": enrichment.unverified_count,
+            "total_count": len(enrichment.records),
+            "records": [
+                {
+                    "ioc_type": str(rec.ioc_type),
+                    "ioc_type_ar": AR_IOC_TYPES.get(str(rec.ioc_type), str(rec.ioc_type)),
+                    "ioc_defanged": _defang_ioc_value(rec.ioc_type, rec.ioc_value, secrets),
+                    "status": str(rec.status),
+                    "is_verified": rec.is_verified,
+                    "detail": _clean_text(rec.detail, secrets) if rec.detail else None,
+                }
+                for rec in enrichment.records
+            ],
+        },
+        "limitations": {
+            "offline_only": True,
+            "is_truncated": parsed_email.is_truncated,
+            "truncation_reasons": [
+                _clean_text(reason, secrets) for reason in parsed_email.truncation_reasons
+            ],
+            "max_upload_bytes": LIMIT,
+            "max_mime_parts": MAX_MIME_PARTS,
+            "max_mime_depth": MAX_MIME_DEPTH,
+            "max_pdf_streams": MAX_PDF_STREAMS,
+            "max_pdf_inflate_bytes": MAX_TOTAL_INFLATE_BYTES,
+        },
+    }
+
+
 def analyze_email_bytes(
     raw: bytes,
     *,
     source_name: str = "uploaded_email.eml",
     analyzed_at: dt.datetime | None = None,
+    config: ScoringConfig | None = None,
+    env: EnvSettings | None = None,
 ) -> dict[str, object]:
-    """Run the offline analyzer pipeline on raw .eml or .pdf bytes and render EN/AR HTML reports."""
+    """Run the offline analyzer pipeline on raw .eml or .pdf bytes and return structured evidence."""
     if not raw or not raw.strip():
         raise WebInputError("empty_file", 400)
     if len(raw) > LIMIT:
@@ -297,9 +587,9 @@ def analyze_email_bytes(
     if not (is_eml or is_pdf):
         raise WebInputError("invalid_extension", 400)
 
-    env = load_env_settings(ROOT / ".env")
-    config = load_scoring_config(ROOT / "config/scoring_rules.toml")
-    secrets = (env.vt_api_key,) if env.vt_api_key else ()
+    active_env = env if env is not None else load_env_settings(ROOT / ".env")
+    active_config = config if config is not None else load_scoring_config(ROOT / "config/scoring_rules.toml")
+    secrets = (active_env.vt_api_key,) if active_env.vt_api_key else ()
 
     if is_pdf:
         try:
@@ -311,508 +601,26 @@ def analyze_email_bytes(
             _verify_looks_like_email(raw, Path(source_name))
         except InputValidationError as exc:
             raise WebInputError("invalid_eml", 400) from exc
-        trusted_ids = resolve_trusted_authserv_ids(env, config)
+        trusted_ids = resolve_trusted_authserv_ids(active_env, active_config)
         parsed_email = parse_eml_bytes(raw, trusted_authserv_ids=trusted_ids or None)
 
     iocs = extract_iocs(parsed_email)
-    enrichment = enrich_iocs(iocs, env, offline=True)
-    score_result = score_email(parsed_email, iocs, enrichment, config)
+    enrichment = enrich_iocs(iocs, active_env, offline=True)
+    score_result = score_email(parsed_email, iocs, enrichment, active_config)
 
     ts = (analyzed_at or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     analyzed_at_str = ts.strftime("%Y-%m-%d %H:%M:%S UTC (+00:00)")
 
-    html_en = _render_report_html(
+    return build_structured_evidence(
         parsed_email,
         iocs,
         enrichment,
         score_result,
         source_name=source_name,
         analyzed_at_str=analyzed_at_str,
+        max_score=active_config.thresholds.max_score,
         secrets=secrets,
-        ar=False,
     )
-    html_ar = _render_report_html(
-        parsed_email,
-        iocs,
-        enrichment,
-        score_result,
-        source_name=source_name,
-        analyzed_at_str=analyzed_at_str,
-        secrets=secrets,
-        ar=True,
-    )
-
-    return {
-        "ok": True,
-        "filename": source_name,
-        "analyzed_at": analyzed_at_str,
-        "verdict": str(score_result.verdict),
-        "verdict_label": score_result.verdict_label,
-        "score": score_result.score,
-        "raw_score": score_result.raw_score,
-        "is_capped": score_result.raw_score > score_result.score,
-        "is_overridden": score_result.is_overridden,
-        "completeness": str(enrichment.completeness),
-        "triggered_rules": [
-            {
-                "rule_id": hit.rule_id,
-                "category": hit.category,
-                "points": hit.points,
-                "name_en": hit.description,
-                "name_ar": AR_RULES.get(hit.rule_id, hit.description),
-                "evidence": redact_sensitive_strings(defang_free_text(hit.evidence), secrets),
-            }
-            for hit in score_result.triggered_rules
-        ],
-        "html": {
-            "en": html_en,
-            "ar": html_ar,
-        },
-    }
-
-
-def render(raw: bytes, ar: bool = False, *, source_name: str = "upload.eml") -> str:
-    """Backward-compatible helper returning rendered HTML in English or Arabic."""
-    result = analyze_email_bytes(raw, source_name=source_name)
-    html_map = result["html"]
-    assert isinstance(html_map, dict)
-    return str(html_map["ar" if ar else "en"])
-
-
-def _render_report_html(
-    parsed_email: ParsedEmail,
-    iocs: IOCBundle,
-    enrichment: EnrichmentSummary,
-    score_result: ScoreResult,
-    *,
-    source_name: str,
-    analyzed_at_str: str,
-    secrets: tuple[str, ...],
-    ar: bool,
-) -> str:
-    choose = lambda en_txt, ar_txt: ar_txt if ar else en_txt
-
-    def clean_text(val: object) -> str:
-        raw_str = " ".join(str(val).split())
-        defanged = defang_free_text(raw_str)
-        return redact_sensitive_strings(defanged, secrets)
-
-    def safe_bdi(val: object) -> str:
-        return f"<bdi>{escape(clean_text(val))}</bdi>"
-
-    def code_ltr(val: object, extra_cls: str = "", *, defang: bool = False) -> str:
-        text = clean_text(val) if defang else redact_sensitive_strings(" ".join(str(val).split()), secrets)
-        cls = f"ltr {extra_cls}".strip()
-        return f'<bdi dir="ltr"><code class="{cls}" dir="ltr">{escape(text)}</code></bdi>'
-
-    def format_ioc_code(ioc_type: IOCType, ioc_val: str) -> str:
-        if ioc_type == IOCType.URL:
-            defanged = defang_free_text(defang_url(ioc_val))
-            return code_ltr(defanged, "url-ioc")
-        if ioc_type == IOCType.DOMAIN:
-            return code_ltr(defang_domain(ioc_val))
-        if ioc_type == IOCType.IP:
-            return code_ltr(defang_ip(ioc_val))
-        return code_ltr(ioc_val, "hash")
-
-    def render_table(headers: list[str], rows: list[list[str]], col_widths: list[int]) -> str:
-        colgroup = "<colgroup>" + "".join(f'<col style="width:{w}%">' for w in col_widths) + "</colgroup>"
-        thead = "<thead><tr>" + "".join(f"<th>{escape(h)}</th>" for h in headers) + "</tr></thead>"
-        tbody = (
-            "<tbody>"
-            + "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
-            + "</tbody>"
-        )
-        return f"<table>{colgroup}{thead}{tbody}</table>"
-
-    verdict_enum = score_result.verdict
-    verdict_cls = f"verdict-{str(verdict_enum).lower()}"
-    verdict_labels = {
-        Verdict.CLEAN: choose(
-            "CLEAN (Unverified — Offline Mode)",
-            "منخفض الخطورة (غير مؤكد — وضع عدم الاتصال)",
-        ),
-        Verdict.SUSPICIOUS: choose(
-            "SUSPICIOUS (Offline Mode — Hold for Review)",
-            "مشبوه (وضع عدم الاتصال — يُحجز للمراجعة)",
-        ),
-        Verdict.MALICIOUS: choose(
-            "MALICIOUS (Offline Mode)",
-            "خبيث / تصيّدي (وضع عدم الاتصال)",
-        ),
-    }
-    verdict_text = verdict_labels.get(verdict_enum, str(verdict_enum))
-
-    verdict_icons = {
-        Verdict.CLEAN: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.1",
-        Verdict.SUSPICIOUS: "M12 3l10 18H2z M12 9v5 M12 17v.1",
-        Verdict.MALICIOUS: "M8 2h8l6 6v8l-6 6H8l-6-6V8z M12 7v6 M12 17v.1",
-    }
-    icon = (
-        '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24">'
-        f'<path d="{verdict_icons[verdict_enum]}"/></svg>'
-    )
-    clean_note = choose(
-        "The score is below the suspicious threshold. Offline reputation checks were skipped.",
-        "الدرجة دون حدّ الاشتباه. لم تُفحص سمعة المؤشرات في وضع عدم الاتصال.",
-    ) if verdict_enum == Verdict.CLEAN else ""
-
-    score_cap_html = ""
-    if score_result.raw_score != score_result.score:
-        score_cap_html = (
-            f'<div class="score-sub">'
-            + choose(
-                f"Capped at 100 (uncapped raw rule sum: {score_result.raw_score} pts)",
-                f"مقيّد عند الحد الأقصى 100 (مجموع النقاط الخام غير المقيّد: {score_result.raw_score} نقطة)",
-            )
-            + "</div>"
-        )
-
-    susp_min = score_result.suspicious_threshold
-    mal_min = score_result.malicious_threshold
-    thresholds_note = choose(
-        f"Thresholds: 0–{susp_min - 1} CLEAN · {susp_min}–{mal_min - 1} SUSPICIOUS · {mal_min}–100 MALICIOUS",
-        f"حدود التصنيف: 0–{susp_min - 1} منخفض الخطورة · {susp_min}–{mal_min - 1} مشبوه · {mal_min}–100 خبيث",
-    )
-
-    sections: list[str] = []
-
-    # 1. Top Executive Summary & Verdict Card
-    hero_parts: list[str] = [
-        f'<section class="report-card report-hero {verdict_cls}">',
-        f"<h2>{escape(choose('Phishing Email Triage Report', 'تقرير فرز وتحليل البريد التصيّدي'))}</h2>",
-        f'<p>{clean_note}</p>' if clean_note else '',
-        '<div class="verdict-row">',
-        f'<span class="verdict-badge">{icon}{escape(verdict_text)}</span>',
-        f'<div><div class="score-box"><bdi dir="ltr">{score_result.score} / 100</bdi></div>{score_cap_html}</div>',
-        "</div>",
-        f'<div class="score-sub">{escape(thresholds_note)}</div>',
-        '<div class="meta-grid">',
-        f'<div class="meta-item"><span>{escape(choose("Analyzed File", "الملف المحلّل"))}</span>{code_ltr(source_name)}</div>',
-        f'<div class="meta-item"><span>{escape(choose("Analyzed At (Timezone)", "وقت التحليل (المنطقة الزمنية)"))}</span>{code_ltr(analyzed_at_str)}</div>',
-        f'<div class="meta-item"><span>{escape(choose("Enrichment Mode", "وضع الإثراء السمعي"))}</span>{escape(choose("Offline Only · 0 HTTP Requests", "محلي دون اتصال · 0 طلبات خارجية"))} ({code_ltr(str(enrichment.completeness))})</div>',
-        "</div>",
-        '<div class="callout callout-offline">'
-        + choose(
-            escape(
-                "Offline Status: Static header, MIME, attachment, QR, and URL analysis ran locally on 127.0.0.1. External VirusTotal reputation lookups were skipped, so unchecked indicators are not verified benign."
-            ),
-            'حالة عدم الاتصال: تم إجراء التحليل الساكن للترويسات وبنية <bdi dir="ltr">MIME</bdi> والمرفقات ورموز <bdi dir="ltr">QR</bdi> والروابط محليًا على <bdi dir="ltr">127.0.0.1</bdi>. تم تخطّي فحوص السمعة الخارجية عبر <bdi dir="ltr">VirusTotal</bdi>؛ لذا لا تُعدّ المؤشرات غير المفحوصة آمنة تلقائيًا.',
-        )
-        + "</div>",
-    ]
-
-    if score_result.override_reasons:
-        for reason in score_result.override_reasons:
-            hero_parts.append(
-                '<div class="callout callout-danger"><strong>'
-                + escape(choose("High-Confidence Override (Forced MALICIOUS): ", "تجاوز عالي الثقة (فرض تصنيف خبيث): "))
-                + f"</strong>{safe_bdi(reason)}</div>"
-            )
-
-    if parsed_email.is_truncated:
-        for trunc_reason in parsed_email.truncation_reasons:
-            hero_parts.append(
-                '<div class="callout callout-warn"><strong>'
-                + escape(choose("MIME Truncation Warning: ", "تحذير اقتطاع بنية الرسالة: "))
-                + f"</strong>{safe_bdi(trunc_reason)}</div>"
-            )
-
-    if verdict_enum == Verdict.CLEAN:
-        hero_parts.append(
-            '<div class="callout callout-warn">'
-            + escape(
-                choose(
-                    "Note on CLEAN Verdict: Automated static rules did not cross the suspicious threshold (25). Absence of detected triggers is not proof of sender legitimacy.",
-                    "ملاحظة حول التصنيف المنخفض: لم تتجاوز القواعد الآلية عتبة الاشتباه (25). عدم تفعيل القواعد لا يُعدّ دليلًا قاطعًا على سلامة الرسالة أو موثوقية المرسل.",
-                )
-            )
-            + "</div>"
-        )
-
-    hero_parts.append("</section>")
-    sections.append("".join(hero_parts))
-
-    # 2. Triggered Risk Rules & Evidence
-    if score_result.triggered_rules:
-        rule_rows: list[list[str]] = []
-        for hit in score_result.triggered_rules:
-            rule_title = AR_RULES.get(hit.rule_id, hit.description) if ar else hit.description
-            cat_label = AR_CATEGORIES.get(hit.category, hit.category) if ar else hit.category
-            name_cell = (
-                f"<div><strong>{escape(rule_title)}</strong></div>"
-                f'<div class="rule-id">{escape(cat_label)} · {code_ltr(hit.rule_id)}</div>'
-            )
-            pts_cell = code_ltr(f"+{hit.points}")
-            ev_cell = code_ltr(hit.evidence, defang=True)
-            rule_rows.append([name_cell, pts_cell, ev_cell])
-
-        total_summary = (
-            choose(
-                f"Triggered rules sum: {score_result.raw_score} pts → Final score: {score_result.score} / 100",
-                f"مجموع نقاط القواعد المفعّلة: {score_result.raw_score} نقطة ← الدرجة النهائية: {score_result.score} / 100",
-            )
-        )
-        rules_body = (
-            render_table(
-                [
-                    choose("Triggered Rule", "القاعدة المفعّلة"),
-                    choose("Points", "النقاط"),
-                    choose("Specific Evidence from Email (Defanged)", "الدليل المحدد من الرسالة (معطّل)"),
-                ],
-                rule_rows,
-                [34, 12, 54],
-            )
-            + f'<p><small>{escape(total_summary)}</small></p>'
-        )
-    else:
-        rules_body = f"<p>{escape(choose('No risk-scoring rules were triggered (0 points added).', 'لم تتفعّل أي قاعدة من قواعد المخاطر (0 نقطة مضافة).'))}</p>"
-
-    sections.append(
-        f'<section class="report-card"><h2>{escape(choose("1. Risk Score Breakdown & Evidence", "1. تفصيل درجة الخطورة والأدلة"))}</h2>{rules_body}</section>'
-    )
-
-    # 3. Sender Identity & Authentication Trust Analysis
-    hdrs = parsed_email.headers
-    auth = hdrs.auth_results
-
-    def fmt_addr(addr_obj: object) -> str:
-        if addr_obj is None:
-            return f"<em>{escape(choose('Missing', 'غير موجود'))}</em>"
-        from phishing_analyzer.models import EmailAddress
-
-        assert isinstance(addr_obj, EmailAddress)
-        if not addr_obj.address:
-            return safe_bdi(addr_obj.raw or choose("Empty", "فارغ"))
-        addr_code = code_ltr(defang_email(addr_obj.address))
-        if addr_obj.display_name:
-            return f"{safe_bdi(addr_obj.display_name)} ({addr_code})"
-        return addr_code
-
-    if auth.is_verified:
-        trusted_mta = code_ltr(defang_domain(auth.trusted_authserv_id or ""))
-        trust_callout = (
-            '<div class="callout callout-ok"><strong>'
-            + escape(choose("Trusted Authentication Result: ", "نتيجة مصادقة موثوقة: "))
-            + "</strong>"
-            + escape(
-                choose(
-                    "Validated against configured trusted receiving mail server ",
-                    "تم التحقق منها عبر خادم البريد المستقبِل الموثوق ",
-                )
-            )
-            + f"{trusted_mta}.</div>"
-        )
-        trust_cell = (
-            f'<span class="badge-status badge-verified">{escape(choose("Verified by trusted MTA", "موثقة من خادم معتمد"))}</span> '
-            f"{trusted_mta}"
-        )
-        claim_tag = ""
-    else:
-        trust_callout = (
-            '<div class="callout callout-warn"><strong>'
-            + escape(
-                choose(
-                    "Unverified Header Claims (Not Trusted): ",
-                    "ادعاءات ترويسة غير مؤكدة (غير موثوقة): ",
-                )
-            )
-            + "</strong>"
-            + choose(
-                escape(
-                    "No trusted_authserv_ids allowlist matched this message's Authentication-Results header. SPF/DKIM/DMARC values below are raw header claims that could be forged by the sender."
-                ),
-                'لم تطابق ترويسة <bdi dir="ltr">Authentication-Results</bdi> أي خادم معتمد في قائمة <bdi dir="ltr">trusted_authserv_ids</bdi>. قيم <bdi dir="ltr">SPF</bdi> و<bdi dir="ltr">DKIM</bdi> و<bdi dir="ltr">DMARC</bdi> أدناه مقروءة من الترويسة الخام وقد تكون مزوّرة من المرسل.',
-            )
-            + "</div>"
-        )
-        trust_cell = f'<span class="badge-status badge-unverified">{escape(choose("Unverified header claim", "ادعاء ترويسة غير مؤكد"))}</span>'
-        claim_tag = f' <small>({escape(choose("claim", "ادعاء"))})</small>'
-
-    auth_table = render_table(
-        [
-            "SPF",
-            "DKIM",
-            "DMARC",
-            choose("Verification Provenance", "مصدر وموثوقية التحقق"),
-        ],
-        [[
-            f"{code_ltr(auth.spf)}{claim_tag}",
-            f"{code_ltr(auth.dkim)}{claim_tag}",
-            f"{code_ltr(auth.dmarc)}{claim_tag}",
-            trust_cell,
-        ]],
-        [18, 18, 18, 46],
-    )
-
-    identity_html = (
-        '<ul class="kv-list">'
-        f"<li><strong>{escape(choose('From:', 'المرسل (From):'))}</strong> {fmt_addr(hdrs.from_addr)}</li>"
-        f"<li><strong>{escape(choose('Reply-To:', 'عنوان الرد (Reply-To):'))}</strong> {fmt_addr(hdrs.reply_to)}</li>"
-        f"<li><strong>{escape(choose('Return-Path:', 'مسار الإرجاع (Return-Path):'))}</strong> {fmt_addr(hdrs.return_path)}</li>"
-        f"<li><strong>{escape(choose('Subject:', 'الموضوع (Subject):'))}</strong> {safe_bdi(hdrs.subject or choose('Empty', 'فارغ'))}</li>"
-        f"<li><strong>{escape(choose('Date:', 'التاريخ (Date):'))}</strong> {code_ltr(hdrs.date or choose('Missing', 'غير موجود'))}</li>"
-        "</ul>"
-    )
-
-    anomalies_html = ""
-    combined_warnings = (*auth.conflicts, *hdrs.anomalies)
-    if combined_warnings:
-        items = "".join(f"<li>{safe_bdi(w)}</li>" for w in combined_warnings)
-        anomalies_html = (
-            f"<h3>{escape(choose('Header & Authentication Warnings', 'تحذيرات الترويسات والمصادقة'))}</h3>"
-            f'<ul class="limitations-list">{items}</ul>'
-        )
-
-    sections.append(
-        f'<section class="report-card"><h2>{escape(choose("2. Sender Identity & Authentication Results", "2. هوية المرسل ونتائج المصادقة"))}</h2>'
-        f"{trust_callout}{auth_table}{identity_html}{anomalies_html}</section>"
-    )
-
-    # 4. Extracted Defanged Indicators & Skipped Offline Lookups
-    ioc_parts: list[str] = []
-    unchecked = [rec for rec in enrichment.records if not rec.is_verified]
-    if enrichment.records:
-        ioc_parts.append(
-            "<p>"
-            + escape(
-                choose(
-                    f"{len(unchecked)} of {len(enrichment.records)} extracted indicator(s) were skipped in offline mode (non-clickable, defanged):",
-                    f"تم تخطّي فحص السمعة الخارجية لعدد {len(unchecked)} من أصل {len(enrichment.records)} من المؤشرات المستخرجة في وضع عدم الاتصال (جميعها معطّلة وغير قابلة للنقر):",
-                )
-            )
-            + "</p>"
-        )
-        skipped_rows: list[list[str]] = []
-        for rec in enrichment.records:
-            type_str = AR_IOC_TYPES.get(str(rec.ioc_type), str(rec.ioc_type)) if ar else str(rec.ioc_type)
-            if rec.status == LookupStatus.SKIPPED_OFFLINE:
-                reason_str = choose(
-                    "Skipped in offline mode (VirusTotal not queried)",
-                    "تم التخطي في وضع عدم الاتصال (لم يُستعلم من VirusTotal)",
-                )
-            elif rec.status == LookupStatus.SKIPPED_NON_ROUTABLE:
-                reason_str = choose(
-                    clean_text(rec.detail or "Non-routable / reserved IP"),
-                    "عنوان IP توثيقي أو خاص غير قابل للتوجيه العام (RFC 5737 / RFC 1918)",
-                )
-            else:
-                reason_str = clean_text(rec.detail or str(rec.status))
-            skipped_rows.append([
-                escape(type_str),
-                format_ioc_code(rec.ioc_type, rec.ioc_value),
-                code_ltr(str(rec.status)),
-                escape(reason_str),
-            ])
-        ioc_parts.append(
-            render_table(
-                [
-                    choose("Type", "النوع"),
-                    choose("Defanged Indicator", "المؤشر المعطّل"),
-                    choose("Status", "الحالة"),
-                    choose("Offline Note", "سبب التخطي / الملاحظة"),
-                ],
-                skipped_rows,
-                [12, 41, 22, 25],
-            )
-        )
-    else:
-        ioc_parts.append(
-            f"<p>{escape(choose('No enrichable indicators were extracted from this email.', 'لم تُستخرج مؤشرات قابلة للإثراء من هذه الرسالة.'))}</p>"
-        )
-
-    if iocs.urls:
-        url_rows: list[list[str]] = []
-        for link in iocs.urls:
-            host_disp = (
-                defang_ip(link.domain)
-                if classify_ip(link.domain) is not None
-                else defang_domain(link.domain)
-            )
-            if link.has_domain_mismatch:
-                mismatch_cell = (
-                    f'<span class="badge-status badge-mismatch">{escape(choose("MISMATCH", "عدم تطابق"))}</span> '
-                    + escape(choose("Displays ", "يعرض "))
-                    + code_ltr(defang_domain(link.anchor_domain or ""))
-                )
-            elif link.anchor_text:
-                mismatch_cell = safe_bdi(link.anchor_text)
-            else:
-                mismatch_cell = "—"
-            url_rows.append([
-                format_ioc_code(IOCType.URL, link.url),
-                code_ltr(host_disp),
-                code_ltr(link.source),
-                mismatch_cell,
-            ])
-        ioc_parts.append(
-            f"<h3>{escape(choose(f'Extracted URLs ({len(iocs.urls)})', f'الروابط المستخرجة ({len(iocs.urls)})'))}</h3>"
-            + render_table(
-                [
-                    choose("Defanged URL", "الرابط المعطّل"),
-                    choose("Destination Host", "المضيف الفعلي"),
-                    choose("Source", "المصدر"),
-                    choose("Visible Text / Mismatch", "النص الظاهر / التطابق"),
-                ],
-                url_rows,
-                [41, 25, 10, 24],
-            )
-        )
-
-    if iocs.attachments:
-        att_rows: list[list[str]] = []
-        for att in iocs.attachments:
-            att_rows.append([
-                code_ltr(att.filename, defang=True),
-                code_ltr(att.content_type),
-                code_ltr(str(att.size_bytes)),
-                code_ltr(att.sha256, "hash"),
-            ])
-        ioc_parts.append(
-            f"<h3>{escape(choose(f'Attachments ({len(iocs.attachments)})', f'المرفقات ({len(iocs.attachments)})'))}</h3>"
-            + render_table(
-                [
-                    choose("Filename", "اسم المرفق"),
-                    choose("Content-Type", "النوع"),
-                    choose("Bytes", "الحجم (بايت)"),
-                    choose("SHA-256 Digest", "بصمة SHA-256"),
-                ],
-                att_rows,
-                [26, 20, 12, 42],
-            )
-        )
-
-    sections.append(
-        f'<section class="report-card"><h2>{escape(choose("3. Extracted Indicators & Skipped Offline Checks", "3. المؤشرات المستخرجة والفحوص المتخطاة دون اتصال"))}</h2>'
-        + "".join(ioc_parts)
-        + "</section>"
-    )
-
-    # 5. Offline Limitations & Recommended SOC Next Steps
-    if ar:
-        limitations_html = [
-            "نطاق التحليل الساكن والسلبي: يتم الفحص داخل الذاكرة فقط دون تشغيل المرفقات أو تتبّع تحويلات الروابط أو الاتصال بأي خوادم خارجية.",
-            'محدودية وضع عدم الاتصال: تم تخطّي استعلامات السمعة عبر <bdi dir="ltr">VirusTotal API v3</bdi>؛ لذا فإن النطاقات التصيّدية الحديثة أو بصمات الملفات الخبيثة تتطلب تحققًا استخباراتيًا قبل الإفراج عن الرسالة.',
-            'إجراء الفرز الموصى به: لا تنقر على الروابط ولا ترد على عنوان <bdi dir="ltr">Reply-To</bdi> في الرسائل المشبوهة؛ تحقّق من طلبات الدفع أو الحسابات عبر قناة اتصال رسمية مستقلة وموثوقة.',
-        ]
-    else:
-        limitations_html = [
-            escape(
-                "Static & Passive Scope: Analysis runs strictly in memory without executing attachments, following URL redirects, or contacting remote hosts."
-            ),
-            escape(
-                "Offline Threat-Intel Limitation: VirusTotal API v3 reputation checks were skipped (--offline). Newly registered phishing domains or malware hashes with low heuristic signals require threat-intelligence verification before release."
-            ),
-            escape(
-                "Recommended Triage Action: Do not click links or reply to Reply-To addresses inside suspicious emails; verify payment or credential requests via a known-good out-of-band channel."
-            ),
-        ]
-    lim_html = '<ul class="limitations-list">' + "".join(f"<li>{item}</li>" for item in limitations_html) + "</ul>"
-    sections.append(
-        f'<section class="report-card"><h2>{escape(choose("4. Offline Limitations & Triage Guidance", "4. قيود التحليل دون اتصال وإرشادات الفرز"))}</h2>{lim_html}</section>'
-    )
-
-    return "".join(sections)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -826,6 +634,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(data)))
+        if getattr(self, "close_connection", False):
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(data)
 
@@ -877,9 +687,11 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         host = self.headers.get("Host", "")
         if not self.local() or self.headers.get("Origin") not in (None, f"http://{host}"):
+            self.close_connection = True
             self.send_error(403)
             return
         if route.path != "/analyze":
+            self.close_connection = True
             self.send_error(404)
             return
 
@@ -893,15 +705,26 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
                 if ctype not in ("message/rfc822", "application/pdf", "application/octet-stream"):
+                    self.close_connection = True
                     self.send_error(403)
                     return
+                if self.headers.get("Transfer-Encoding") is not None:
+                    self.close_connection = True
+                    raise WebInputError("invalid_eml", 400)
+                raw_len = self.headers.get("Content-Length")
+                if raw_len is None:
+                    self.close_connection = True
+                    raise WebInputError("empty_file", 400)
                 try:
-                    size = int(self.headers.get("Content-Length", "0"))
+                    size = int(raw_len)
                 except ValueError as exc:
+                    self.close_connection = True
                     raise WebInputError("invalid_eml", 400) from exc
                 if size <= 0:
+                    self.close_connection = True
                     raise WebInputError("empty_file", 400)
                 if size > LIMIT:
+                    self.close_connection = True
                     raise WebInputError("oversized_file", 413)
                 raw_hdr_name = self.headers.get("X-Filename")
                 if not raw_hdr_name and ctype == "application/pdf":
@@ -911,22 +734,22 @@ class Handler(BaseHTTPRequestHandler):
                 raw_bytes = self.rfile.read(size)
 
             analysis = analyze_email_bytes(raw_bytes, source_name=source_name)
-            if "application/json" in (self.headers.get("Accept") or ""):
-                self.reply_json(200, analysis)
-            else:
-                html_map = analysis["html"]
-                assert isinstance(html_map, dict)
-                rendered = str(html_map["ar" if ar else "en"])
-                self.reply(200, rendered.encode("utf-8"), "text/html; charset=utf-8")
+            self.reply_json(200, analysis)
         except WebInputError as err:
             self.reply_error_negotiated(err, ar=ar)
         except Exception:
             self.reply_error_negotiated(WebInputError("server_error", 500), ar=ar)
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer without Windows SO_REUSEADDR port sharing."""
+
+    allow_reuse_address = sys.platform != "win32"
+
+
 def create_server(host: str = HOST, port: int = PORT) -> ThreadingHTTPServer:
     """Create a local-only ThreadingHTTPServer instance bound to 127.0.0.1."""
-    return ThreadingHTTPServer((host, port), Handler)
+    return LocalHTTPServer((host, port), Handler)
 
 
 if __name__ == "__main__":
