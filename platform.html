@@ -7,17 +7,17 @@
   <style>/*THEME*/
 :root {
   --canvas:#f1f5f3; --surface:#ffffff; --ink:#183732; --muted:#48645d;
-  --line:#96aba4; --accent:#145e50; --on-accent:#ffffff; --focus:#00725e;
+  --line:#6f857e; --accent:#145e50; --on-accent:#ffffff; --focus:#00725e;
   --rail:#0e332e; --rail-text:#e9f5ef; --rail-muted:#b3cbc3;
-  --code-bg:#eef4f2; --code-ink:#14322d; --code-line:#9ab0a9;
+  --code-bg:#eef4f2; --code-ink:#14322d; --code-line:#869d96;
   --gauge-track:#738882; --gauge-clean:#50626f; --gauge-suspicious:#9e5a00; --gauge-malicious:#b92c28;
   --space-1:.5rem; --space-2:1rem; --space-3:1.5rem; --space-4:2rem;
   --font-ui:"Segoe UI",Tahoma,Arial,sans-serif; --font-code:Consolas,"Courier New",monospace;
 }
 html[data-theme="dark"] {
   --canvas:#101d1b; --surface:#192c28; --ink:#e3f2ea; --muted:#b4cbc1;
-  --line:#647e73; --accent:#a5e4c9; --on-accent:#11352a; --focus:#8ee2be;
-  --code-bg:#101f1c; --code-ink:#e6f4ed; --code-line:#647e73;
+  --line:#779488; --accent:#a5e4c9; --on-accent:#11352a; --focus:#8ee2be;
+  --code-bg:#101f1c; --code-ink:#e6f4ed; --code-line:#6e8b7f;
   --gauge-track:#6d887e; --gauge-clean:#aebec9; --gauge-suspicious:#f2b24c; --gauge-malicious:#f48986;
 }
 .skip {position:absolute;inset-inline-start:1rem;top:-10rem;z-index:5;background:#ffffff;color:#153b34;padding:12px;border:2px solid #145e50;border-radius:6px;font-weight:600}
@@ -39,13 +39,15 @@ html[data-theme="dark"] {
   .hero-intro{margin:0 0 var(--space-3)}.hero-intro p,small,.toolbar-hint,.score-sub,.meta-item span,.rule-id{color:var(--muted)}
   .panel{padding:0;border:0;background:transparent}
   .control-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-2)}
-  .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
+  .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher,.cases-filter-card,.case-list-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
   .upload-box .actions{margin:1rem 0}.sample-box .actions{display:grid}
-  button,select,.picker{min-height:44px}
+  button,select,.picker,input[type="text"],input[type="search"]{min-height:44px}
+  input[type="text"],input[type="search"],textarea{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+  textarea{min-height:86px;resize:vertical}
   button{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled){filter:brightness(.92);background:var(--accent)}
-  select,#theme,.picker,button.sample-btn,button.secondary-btn,button.session-pill{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  select,#theme,.picker,button.sample-btn,button.secondary-btn,button.session-pill,button.tag-remove-btn{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
   button.sample-btn{display:grid;gap:2px;text-align:start;width:100%}
-  button.sample-btn.active,button.sample-btn:hover:not(:disabled),button.secondary-btn:hover:not(:disabled),button.session-pill:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
+  button.sample-btn.active,button.sample-btn:hover:not(:disabled),button.secondary-btn:hover:not(:disabled),button.session-pill:hover:not(:disabled),button.tag-remove-btn:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
   button.session-pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
   .picker{display:inline-flex;align-items:center;position:relative;padding:8px 15px;border-radius:8px;font-weight:600;cursor:pointer}
   .picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
@@ -73,8 +75,8 @@ html[data-theme="dark"] {
   html[data-theme="dark"] .report-hero.verdict-suspicious{border-top-color:#e3a23b}
   html[data-theme="dark"] .report-hero.verdict-malicious{border-top-color:#e4716e}
 
-  @media(max-width:1050px){.control-grid{grid-template-columns:1fr}}
-  @media(max-width:740px){body{display:block}aside{padding:8px 16px}.brand{margin:0}.rail-head{display:flex;align-items:center;justify-content:space-between}nav{margin-top:8px}aside:not(.expanded) nav{display:none}header{padding:8px 16px}main{padding:20px 16px}.meta-grid{grid-template-columns:1fr}.upload-box,.sample-box,.batch-panel,section.report-card,.session-switcher{padding:16px}.verdict-row{flex-direction:column;align-items:flex-start}.batch-item{flex-direction:column;align-items:stretch}}
+  @media(max-width:1050px){.control-grid,.cases-filter-grid,.case-workspace-grid{grid-template-columns:1fr}}
+  @media(max-width:740px){body{display:block}aside{padding:8px 16px}.brand{margin:0}.rail-head{display:flex;align-items:center;justify-content:space-between}nav{margin-top:8px}aside:not(.expanded) nav{display:none}header{padding:8px 16px}main{padding:20px 16px}.meta-grid{grid-template-columns:1fr}.upload-box,.sample-box,.batch-panel,section.report-card,.session-switcher,.cases-filter-card,.case-list-card{padding:16px}.verdict-row{flex-direction:column;align-items:flex-start}.batch-item,.case-card-top{flex-direction:column;align-items:stretch}}
   @media(min-width:741px){#menu{display:none}}
 }
 @media print{.skip,aside,.no-print{display:none!important}.workspace{display:block}}
@@ -98,7 +100,7 @@ html[data-theme="dark"] {
 .batch-head h2{margin:0}
 .batch-meter{width:100%;height:10px;background:var(--canvas);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:8px 0 14px}
 .batch-meter-bar{height:100%;background:var(--accent);transition:width .2s ease}
-.batch-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.batch-list,.cases-list,.notes-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .batch-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--canvas)}
 .batch-item-main{min-width:0;display:grid;gap:4px}
 .batch-item-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
@@ -110,6 +112,29 @@ html[data-theme="dark"] {
 .session-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;font-size:13px}
 .header-source-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
 .empty-state-box{color:var(--muted)}
+.toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.case-workspace{border-top:4px solid var(--accent)}
+.case-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:var(--space-3);margin-top:12px}
+.case-workspace-grid>div,.cases-filter-grid>div{min-width:0}
+.field-label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--ink)}
+.inline-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inline-form input[type="text"],.inline-form select{flex:1 1 180px;width:auto;min-width:0;max-width:100%}
+.tag-list{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;padding:0;list-style:none}
+.tag-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--canvas);border:1px solid var(--line);font-size:13px;font-weight:600;max-width:100%}
+button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-size:12px;line-height:1.2}
+.note-item{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--canvas)}
+.note-meta{font-size:12px;color:var(--muted);margin-bottom:4px}
+.note-body{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.cases-filter-card{margin-bottom:var(--space-3)}
+.cases-filter-grid{display:grid;grid-template-columns:minmax(0,1.8fr) repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.cases-filter-grid select{width:100%;max-width:100%;min-width:0}
+.cases-filter-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
+.case-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.case-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.case-id-link{color:var(--ink);text-decoration:none;font-weight:700}
+.case-id-link:hover{text-decoration:underline}
+@media screen and (max-width:1050px){.cases-filter-grid,.case-workspace-grid{grid-template-columns:1fr}}
+@media screen and (max-width:740px){.case-card-top{flex-direction:column;align-items:stretch}}
 [hidden]{display:none!important}</style>
 </head>
 <body>
@@ -119,7 +144,7 @@ html[data-theme="dark"] {
     <nav id="navigation"><button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span data-en="Dashboard" data-ar="لوحة المعلومات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
 <a id="analysis-link" href="#analysis" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v16 M4 12h16"/></svg><span data-en="New analysis" data-ar="تحليل جديد"></span></a>
 <a id="result-link" href="#result"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 4v16h16 M8 16v-4 M13 16V7 M18 16v-6"/></svg><span data-en="Result" data-ar="النتيجة"></span></a>
-<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></svg><span data-en="Cases" data-ar="القضايا"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<a id="cases-link" href="#cases"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></svg><span data-en="Cases" data-ar="القضايا"></span></a>
 <button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg><span data-en="IOCs" data-ar="المؤشرات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
 <button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6"/></svg><span data-en="Reports" data-ar="التقارير"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
 <button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6 M13 6h8 M3 16h12 M19 16h2 M10 3v6 M16 13v6"/></svg><span data-en="Rules" data-ar="القواعد"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
@@ -188,11 +213,89 @@ html[data-theme="dark"] {
       </div>
 
       <div id="report-toolbar" class="toolbar no-print" hidden>
-        <button id="download" type="button"></button>
+        <div class="toolbar-actions">
+          <button id="save-case" type="button"></button>
+          <button id="download" type="button" class="secondary-btn"></button>
+        </div>
         <span id="print-hint" class="toolbar-hint"></span>
       </div>
 
+      <p id="case-feedback" class="status-msg no-print" role="status" aria-live="polite"></p>
+
+      <section id="case-workspace" class="report-card case-workspace no-print" hidden>
+        <div class="batch-head">
+          <h2 id="case-workspace-heading"></h2>
+          <div id="case-workspace-ids" class="batch-item-meta"></div>
+        </div>
+        <div class="case-workspace-grid">
+          <div>
+            <label id="case-status-label" class="field-label" for="case-status-select"></label>
+            <div class="inline-form">
+              <select id="case-status-select"></select>
+              <button id="case-status-save" type="button"></button>
+            </div>
+
+            <label id="case-tag-label" class="field-label" for="case-tag-input" style="margin-top:14px"></label>
+            <ul id="case-tags-list" class="tag-list"></ul>
+            <p id="case-tags-empty"><small></small></p>
+            <div class="inline-form">
+              <input id="case-tag-input" type="text" maxlength="40">
+              <button id="case-tag-add" type="button" class="secondary-btn"></button>
+            </div>
+          </div>
+
+          <div>
+            <label id="case-note-label" class="field-label" for="case-note-input"></label>
+            <ul id="case-notes-list" class="notes-list" style="margin-bottom:10px"></ul>
+            <p id="case-notes-empty"><small></small></p>
+            <textarea id="case-note-input" rows="3" maxlength="4000"></textarea>
+            <div class="actions" style="margin-top:8px">
+              <button id="case-note-add" type="button"></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div id="results" tabindex="-1"></div>
+    </section>
+
+    <section id="cases-view" aria-labelledby="cases-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="cases-title" tabindex="-1"></h1>
+        <p id="cases-intro"></p>
+      </div>
+
+      <div class="cases-filter-card no-print">
+        <div class="cases-filter-grid">
+          <div>
+            <label id="cases-search-label" class="field-label" for="cases-search"></label>
+            <input id="cases-search" type="search">
+          </div>
+          <div>
+            <label id="cases-status-filter-label" class="field-label" for="cases-status-filter"></label>
+            <select id="cases-status-filter"></select>
+          </div>
+          <div>
+            <label id="cases-verdict-filter-label" class="field-label" for="cases-verdict-filter"></label>
+            <select id="cases-verdict-filter"></select>
+          </div>
+          <div>
+            <label id="cases-tag-filter-label" class="field-label" for="cases-tag-filter"></label>
+            <select id="cases-tag-filter"></select>
+          </div>
+        </div>
+        <div class="cases-filter-actions">
+          <div class="actions">
+            <button id="cases-apply-btn" type="button"></button>
+            <button id="cases-reset-btn" type="button" class="secondary-btn"></button>
+          </div>
+          <small id="cases-count-summary" aria-live="polite"></small>
+        </div>
+      </div>
+
+      <p id="cases-error" class="status-msg status-error no-print" role="status" aria-live="polite"></p>
+      <p id="cases-empty" class="empty-state-box" hidden></p>
+      <ul id="cases-list" class="cases-list"></ul>
     </section>
   </main></div>
 
@@ -202,6 +305,7 @@ html[data-theme="dark"] {
     const BATCH_CONCURRENCY = 3;
     const SVG_NS = "http://www.w3.org/2000/svg";
     const SAMPLES = /*SAMPLES_JSON*/;
+    const CSRF_TOKEN = /*CSRF_TOKEN*/;
 
     const VERDICT_ICON_PATHS = {
       CLEAN: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.1",
@@ -240,11 +344,61 @@ html[data-theme="dark"] {
         activeResultBtn: "Viewing result",
         openResultAria: name => `Open result for ${name}`,
         sessionSwitcherLabel: "Completed results in this session (reopen any item):",
+        saveCaseBtn: "Save to Cases",
+        savingCaseBtn: "Saving…",
+        savedCaseBtn: id => `Saved · ${id}`,
         printBtn: "Print / Save as PDF",
         printHint: "Choose \"Save as PDF\" in the browser print dialog (prints only the selected result on A4).",
         analyzingPrefix: "Analyzing",
         analyzingBatchPrefix: (done, total) => `Analyzing batch (${done}/${total} complete)…`,
         fileAria: "Choose one or more .eml or .pdf files",
+        caseStatuses: {
+          "New": "New",
+          "In review": "In review",
+          "Closed": "Closed"
+        },
+        caseWorkspace: {
+          heading: "Saved Case Triage & Notes",
+          policyLabel: "Policy Snapshot:",
+          statusLabel: "Case status",
+          statusSaveBtn: "Update status",
+          tagLabel: "Case tags",
+          tagPlaceholder: "Add a tag (e.g. invoice, bec, vip)…",
+          tagAddBtn: "Add tag",
+          tagsEmpty: "No tags assigned yet.",
+          removeTagAria: t => `Remove tag ${t}`,
+          noteLabel: "Analyst notes",
+          notePlaceholder: "Record triage observations or verification steps…",
+          noteAddBtn: "Add note",
+          notesEmpty: "No analyst notes recorded yet.",
+          savedFeedback: id => `Saved to local database as ${id}.`,
+          dedupFeedback: id => `Already saved as ${id} (duplicate prevented).`,
+          statusUpdatedFeedback: st => `Case status updated to ${st}.`,
+          tagUpdatedFeedback: "Case tags updated.",
+          noteAddedFeedback: "Analyst note saved."
+        },
+        casesPage: {
+          title: "Cases",
+          intro: "Search, filter, and reopen saved triage cases from the local SQLite database.",
+          searchLabel: "Search cases",
+          searchPlaceholder: "Case ID, filename, sender, subject, tag, note, or IOC…",
+          statusFilterLabel: "Status",
+          allStatuses: "All statuses",
+          verdictFilterLabel: "Verdict",
+          allVerdicts: "All verdicts",
+          tagFilterLabel: "Tag",
+          allTags: "All tags",
+          applyBtn: "Apply filters",
+          resetBtn: "Reset",
+          countSummary: (matched, total) => `Showing ${matched} of ${total} saved case(s)`,
+          emptyDatabase: "No saved cases yet. Analyze an .eml or .pdf file and click \"Save to Cases\" to persist structured evidence offline.",
+          emptyFiltered: "No saved cases match the current search or filters.",
+          openCaseBtn: "Open case",
+          notesCount: n => `${n} note(s)`,
+          senderPrefix: "From:",
+          subjectPrefix: "Subject:",
+          savedAtPrefix: "Saved:"
+        },
         errors: {
           choose_first: "Select at least one .eml or .pdf file before clicking Analyze.",
           empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
@@ -253,7 +407,15 @@ html[data-theme="dark"] {
           invalid_eml: "Invalid email format: file is not a valid RFC 5322 .eml message (binary file or missing email headers).",
           invalid_pdf: "Invalid PDF file: the uploaded .pdf file is missing a valid %PDF- header or is corrupted.",
           invalid_sample: "Unknown sample ID. Select one of the allowlisted synthetic samples.",
-          server_error: "Unable to complete local analysis. Verify the local server is running on 127.0.0.1."
+          origin_forbidden: "Cross-origin or untrusted Host request blocked.",
+          csrf_invalid: "Missing or invalid CSRF security token. Reload the local workspace and try again.",
+          analysis_not_found: "Transient analysis result has expired or was cleared after restart. Re-analyze the file before saving.",
+          case_not_found: "Requested case ID was not found in the local database.",
+          invalid_status: "Invalid case status. Allowed values are New, In review, or Closed.",
+          invalid_tag: "Invalid tag. Enter a non-empty tag up to 40 characters.",
+          too_many_tags: "Maximum of 20 tags per case reached.",
+          invalid_note: "Invalid note. Enter a non-empty note up to 4,000 characters.",
+          server_error: "Unable to complete local operation. Verify the local server is running on 127.0.0.1."
         },
         report: {
           heading: "Phishing Email Triage Report",
@@ -268,6 +430,9 @@ html[data-theme="dark"] {
           cappedNote: raw => `Capped at 100 (uncapped raw rule sum: ${raw} pts)`,
           rawNote: raw => `Uncapped raw rule sum: ${raw} pts`,
           thresholds: (s, m) => `Thresholds: 0–${s - 1} CLEAN · ${s}–${m - 1} SUSPICIOUS · ${m}–100 MALICIOUS`,
+          metaCaseId: "Saved Case ID",
+          metaCaseStatus: "Case Status",
+          metaPolicyId: "Scoring Policy Snapshot",
           metaFile: "Analyzed File",
           metaFormat: "Input Format",
           formatEml: "RFC 5322 Email (.eml)",
@@ -397,11 +562,61 @@ html[data-theme="dark"] {
         activeResultBtn: "النتيجة المعروضة",
         openResultAria: name => `عرض النتيجة للملف ${name}`,
         sessionSwitcherLabel: "النتائج المكتملة في هذه الجلسة (أعد فتح أي نتيجة):",
+        saveCaseBtn: "حفظ في القضايا",
+        savingCaseBtn: "جارٍ الحفظ…",
+        savedCaseBtn: id => `محفوظة · ${id}`,
         printBtn: "طباعة التقرير / حفظ كملف PDF",
         printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (يطبع النتيجة المحددة فقط بتخطيط A4).",
         analyzingPrefix: "جارٍ تحليل",
         analyzingBatchPrefix: (done, total) => `جارٍ تحليل الدفعة (اكتمل ${done} من ${total})…`,
         fileAria: "اختر ملفًا أو أكثر بصيغة EML أو PDF",
+        caseStatuses: {
+          "New": "جديدة",
+          "In review": "قيد المراجعة",
+          "Closed": "مغلقة"
+        },
+        caseWorkspace: {
+          heading: "إدارة القضية المحفوظة وملاحظات المحلّل",
+          policyLabel: "لقطة سياسة التقييم:",
+          statusLabel: "حالة القضية",
+          statusSaveBtn: "تحديث الحالة",
+          tagLabel: "وسوم القضية",
+          tagPlaceholder: "أضف وسمًا (مثل invoice أو bec أو vip)…",
+          tagAddBtn: "إضافة وسم",
+          tagsEmpty: "لا توجد وسوم مضافة بعد.",
+          removeTagAria: t => `إزالة الوسم ${t}`,
+          noteLabel: "ملاحظات المحلّل",
+          notePlaceholder: "سجّل ملاحظات الفرز أو خطوات التحقق المستقل…",
+          noteAddBtn: "إضافة ملاحظة",
+          notesEmpty: "لا توجد ملاحظات محلّل مسجّلة بعد.",
+          savedFeedback: id => `تم حفظ القضية محليًا بالمعرّف ${id}.`,
+          dedupFeedback: id => `القضية محفوظة مسبقًا بالمعرّف ${id} (تم منع التكرار).`,
+          statusUpdatedFeedback: st => `تم تحديث حالة القضية إلى ${st}.`,
+          tagUpdatedFeedback: "تم تحديث وسوم القضية.",
+          noteAddedFeedback: "تم حفظ ملاحظة المحلّل."
+        },
+        casesPage: {
+          title: "القضايا",
+          intro: "ابحث وصفِّ وأعد فتح قضايا الفرز المحفوظة في قاعدة بيانات SQLite المحلية.",
+          searchLabel: "البحث في القضايا",
+          searchPlaceholder: "معرّف القضية أو اسم الملف أو المرسل أو الموضوع أو الوسم أو الملاحظة أو المؤشر…",
+          statusFilterLabel: "الحالة",
+          allStatuses: "كل الحالات",
+          verdictFilterLabel: "التصنيف",
+          allVerdicts: "كل التصنيفات",
+          tagFilterLabel: "الوسم",
+          allTags: "كل الوسوم",
+          applyBtn: "تطبيق التصفية",
+          resetBtn: "إعادة ضبط",
+          countSummary: (matched, total) => `عرض ${matched} من أصل ${total} قضية محفوظة`,
+          emptyDatabase: "لا توجد قضايا محفوظة بعد. حلّل ملف ‎.eml‎ أو ‎.pdf‎ ثم انقر على «حفظ في القضايا» لحفظ الأدلة المهيكلة محليًا.",
+          emptyFiltered: "لا توجد قضايا محفوظة تطابق البحث أو عوامل التصفية الحالية.",
+          openCaseBtn: "فتح القضية",
+          notesCount: n => `ملاحظات: ${n}`,
+          senderPrefix: "المرسل:",
+          subjectPrefix: "الموضوع:",
+          savedAtPrefix: "وقت الحفظ:"
+        },
         errors: {
           choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ واحدًا على الأقل قبل النقر على زر التحليل.",
           empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
@@ -410,7 +625,15 @@ html[data-theme="dark"] {
           invalid_eml: "تنسيق الملف غير صالح: الملف ليس رسالة بريد إلكتروني صالحة وفق معيار RFC 5322 (محتوى ثنائي أو ترويسات بريد مفقودة).",
           invalid_pdf: "ملف PDF غير صالح: الملف المرفوع لا يحتوي على ترويسة ‎%PDF-‎ صحيحة أو أنه تالف.",
           invalid_sample: "معرّف العينة غير صالح. يرجى اختيار إحدى العينات التجريبية المعتمدة.",
-          server_error: "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
+          origin_forbidden: "تم حظر طلب من مصدر خارجي أو مضيف غير موثوق.",
+          csrf_invalid: "رمز الحماية CSRF مفقود أو غير صالح. أعد تحميل مساحة العمل المحلية وحاول مرة أخرى.",
+          analysis_not_found: "انتهت صلاحية نتيجة التحليل المؤقتة أو مُسحت بعد إعادة التشغيل. أعد تحليل الملف قبل الحفظ.",
+          case_not_found: "لم يُعثر على معرّف القضية المطلوب في قاعدة البيانات المحلية.",
+          invalid_status: "حالة القضية غير صالحة. القيم المسموح بها: New أو In review أو Closed.",
+          invalid_tag: "الوسم غير صالح. أدخل وسمًا غير فارغ لا يتجاوز 40 حرفًا.",
+          too_many_tags: "تم بلوغ الحد الأقصى البالغ 20 وسمًا للقضية الواحدة.",
+          invalid_note: "الملاحظة غير صالحة. أدخل ملاحظة غير فارغة لا تتجاوز 4000 حرف.",
+          server_error: "تعذّر إكمال العملية المحلية. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
         },
         report: {
           heading: "تقرير فرز وتحليل البريد التصيّدي",
@@ -425,6 +648,9 @@ html[data-theme="dark"] {
           cappedNote: raw => `مقيّد عند الحد الأقصى 100 (مجموع النقاط الخام غير المقيّد: ${raw} نقطة)`,
           rawNote: raw => `مجموع النقاط الخام: ${raw} نقطة`,
           thresholds: (s, m) => `حدود التصنيف: 0–${s - 1} منخفض الخطورة · ${s}–${m - 1} مشبوه · ${m}–100 خبيث`,
+          metaCaseId: "معرّف القضية المحفوظة",
+          metaCaseStatus: "حالة القضية",
+          metaPolicyId: "لقطة سياسة التقييم",
           metaFile: "الملف المحلّل",
           metaFormat: "نوع المدخل",
           formatEml: "رسالة بريد أصلية (EML / RFC 5322)",
@@ -530,13 +756,32 @@ html[data-theme="dark"] {
 
     const state = {
       busy: false,
-      pendingFiles: [],       // File[] waiting to be analyzed
-      activeSource: null,     // { kind: "upload" | "sample", filenames: string[], sampleId?: string }
-      sessionItems: [],       // Array<{ id, kind, sampleId?, filename, status, reportData, errorCode, serverErrorMsg }>
-      activeBatchIds: [],     // IDs in the most recent batch run
-      selectedItemId: null,   // Currently displayed item ID in #result-view
+      savingCase: false,
+      pendingFiles: [],
+      activeSource: null,
+      sessionItems: [],       // Array<{ id, kind, sampleId?, filename, status, reportData, savedCase?, errorCode, serverErrorMsg }>
+      activeBatchIds: [],
+      selectedItemId: null,
+      openedSavedCase: null,  // Full saved case loaded from /cases/<id>
+      activeMode: "session",  // "session" | "saved_case"
+      manualSelectDuringBatch: false,
       topErrorCode: null,
-      topServerErrorMsg: null
+      topServerErrorMsg: null,
+      caseFeedbackKind: null, // "ok" | "error" | null
+      caseFeedbackText: null, // { en, ar } | null
+      casesListing: {
+        total_saved: 0,
+        matched_count: 0,
+        available_tags: [],
+        cases: []
+      },
+      casesFilters: {
+        q: "",
+        status: "",
+        verdict: "",
+        tag: ""
+      },
+      casesErrorMsg: null
     };
 
     function currentLang() {
@@ -580,10 +825,75 @@ html[data-theme="dark"] {
       return svg;
     }
 
-    function getSelectedReport() {
+    function getActiveResultContext() {
+      if (state.activeMode === "saved_case" && state.openedSavedCase) {
+        return {
+          report: state.openedSavedCase.evidence,
+          savedCase: state.openedSavedCase,
+          sessionItem: null
+        };
+      }
       if (!state.selectedItemId) return null;
       const found = state.sessionItems.find(item => item.id === state.selectedItemId && item.status === "done");
-      return found ? found.reportData : null;
+      if (!found) return null;
+      return {
+        report: found.reportData,
+        savedCase: found.savedCase || null,
+        sessionItem: found
+      };
+    }
+
+    function getSelectedReport() {
+      const ctx = getActiveResultContext();
+      return ctx ? ctx.report : null;
+    }
+
+    function syncUpdatedCaseAcrossState(caseDetail) {
+      if (!caseDetail || !caseDetail.case_id) return;
+      if (state.openedSavedCase && state.openedSavedCase.case_id === caseDetail.case_id) {
+        state.openedSavedCase = caseDetail;
+      }
+      state.sessionItems.forEach(item => {
+        if (item.savedCase && item.savedCase.case_id === caseDetail.case_id) {
+          item.savedCase = caseDetail;
+        }
+      });
+    }
+
+    async function mutationRequest(path, bodyObj) {
+      const l = currentLang();
+      const resp = await fetch(`${path}?lang=${encodeURIComponent(l)}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "X-CSRF-Token": CSRF_TOKEN
+        },
+        body: JSON.stringify(bodyObj)
+      });
+      let payload = null;
+      try {
+        payload = await resp.json();
+      } catch (_err) {
+        payload = null;
+      }
+      return { resp, payload };
+    }
+
+    function setCaseFeedback(kind, enText, arText) {
+      state.caseFeedbackKind = kind;
+      state.caseFeedbackText = enText ? { en: enText, ar: arText || enText } : null;
+      renderCaseFeedback();
+    }
+
+    function renderCaseFeedback() {
+      const l = currentLang();
+      const el = $("case-feedback");
+      el.className = "status-msg no-print";
+      el.replaceChildren();
+      if (!state.caseFeedbackText || !state.caseFeedbackKind) return;
+      el.classList.add(state.caseFeedbackKind === "error" ? "status-error" : "status-progress");
+      el.textContent = state.caseFeedbackText[l] || state.caseFeedbackText.en;
     }
 
     function updateAnalyzeButtonState() {
@@ -687,8 +997,10 @@ html[data-theme="dark"] {
     function openSessionItem(itemId) {
       const found = state.sessionItems.find(it => it.id === itemId && it.status === "done");
       if (!found) return;
+      state.activeMode = "session";
       state.selectedItemId = found.id;
       state.manualSelectDuringBatch = true;
+      setCaseFeedback(null, null, null);
       renderBatchPanel();
       renderReportView();
       if (location.hash !== "#result") {
@@ -696,6 +1008,416 @@ html[data-theme="dark"] {
       } else {
         $("result-title").focus();
       }
+    }
+
+    async function openSavedCaseById(caseId, updateHash = true) {
+      const l = currentLang();
+      const t = I18N[l];
+      try {
+        const resp = await fetch(`/cases/${encodeURIComponent(caseId)}?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          const errMsg = (payload && payload.message && payload.message[l]) || t.errors.case_not_found;
+          state.casesErrorMsg = errMsg;
+          renderCasesView();
+          return;
+        }
+        state.openedSavedCase = payload.case;
+        state.activeMode = "saved_case";
+        setCaseFeedback(null, null, null);
+        renderReportView();
+        const targetHash = `#case/${payload.case.case_id}`;
+        if (updateHash && location.hash !== targetHash) {
+          location.hash = targetHash;
+        } else {
+          syncView(true);
+        }
+      } catch (_err) {
+        state.casesErrorMsg = t.errors.server_error;
+        renderCasesView();
+      }
+    }
+
+    async function saveCaseByAnalysisId(analysisId, idempotencyKey) {
+      return mutationRequest("/cases", {
+        analysis_id: analysisId,
+        idempotency_key: idempotencyKey || analysisId
+      });
+    }
+
+    async function saveCurrentAnalysisToCase() {
+      const ctx = getActiveResultContext();
+      if (!ctx || !ctx.report || state.savingCase) return;
+      const analysisId = ctx.report.analysis_id;
+      if (!analysisId) return;
+
+      state.savingCase = true;
+      renderCaseWorkspace(ctx.savedCase);
+      updateSaveCaseButton(ctx);
+
+      try {
+        const { resp, payload } = await saveCaseByAnalysisId(analysisId, analysisId);
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors[(payload && payload.error_code) || "server_error"];
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors[(payload && payload.error_code) || "server_error"];
+          setCaseFeedback("error", msgEn, msgAr);
+          return;
+        }
+        const saved = payload.case;
+        if (ctx.sessionItem) {
+          ctx.sessionItem.savedCase = saved;
+        } else {
+          state.openedSavedCase = saved;
+        }
+        syncUpdatedCaseAcrossState(saved);
+        if (payload.deduplicated) {
+          setCaseFeedback(
+            "ok",
+            I18N.en.caseWorkspace.dedupFeedback(saved.case_id),
+            I18N.ar.caseWorkspace.dedupFeedback(saved.case_id)
+          );
+        } else {
+          setCaseFeedback(
+            "ok",
+            I18N.en.caseWorkspace.savedFeedback(saved.case_id),
+            I18N.ar.caseWorkspace.savedFeedback(saved.case_id)
+          );
+        }
+      } catch (_err) {
+        setCaseFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      } finally {
+        state.savingCase = false;
+        renderBatchPanel();
+        renderReportView();
+      }
+    }
+
+    async function submitCaseStatusUpdate() {
+      const ctx = getActiveResultContext();
+      if (!ctx || !ctx.savedCase) return;
+      const newStatus = $("case-status-select").value;
+      try {
+        const { resp, payload } = await mutationRequest(
+          `/cases/${encodeURIComponent(ctx.savedCase.case_id)}/status`,
+          { status: newStatus }
+        );
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.invalid_status;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.invalid_status;
+          setCaseFeedback("error", msgEn, msgAr);
+          return;
+        }
+        syncUpdatedCaseAcrossState(payload.case);
+        setCaseFeedback(
+          "ok",
+          I18N.en.caseWorkspace.statusUpdatedFeedback(I18N.en.caseStatuses[payload.case.status] || payload.case.status),
+          I18N.ar.caseWorkspace.statusUpdatedFeedback(I18N.ar.caseStatuses[payload.case.status] || payload.case.status)
+        );
+        renderReportView();
+      } catch (_err) {
+        setCaseFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function submitCaseTagMutation(tagValue, action = "add") {
+      const ctx = getActiveResultContext();
+      if (!ctx || !ctx.savedCase) return;
+      try {
+        const { resp, payload } = await mutationRequest(
+          `/cases/${encodeURIComponent(ctx.savedCase.case_id)}/tags`,
+          { tag: tagValue, action }
+        );
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          const code = (payload && payload.error_code) || "invalid_tag";
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors[code] || I18N.en.errors.invalid_tag;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors[code] || I18N.ar.errors.invalid_tag;
+          setCaseFeedback("error", msgEn, msgAr);
+          return;
+        }
+        if (action === "add") {
+          $("case-tag-input").value = "";
+        }
+        syncUpdatedCaseAcrossState(payload.case);
+        setCaseFeedback("ok", I18N.en.caseWorkspace.tagUpdatedFeedback, I18N.ar.caseWorkspace.tagUpdatedFeedback);
+        renderReportView();
+      } catch (_err) {
+        setCaseFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function submitCaseNote() {
+      const ctx = getActiveResultContext();
+      if (!ctx || !ctx.savedCase) return;
+      const rawNote = $("case-note-input").value;
+      try {
+        const { resp, payload } = await mutationRequest(
+          `/cases/${encodeURIComponent(ctx.savedCase.case_id)}/notes`,
+          { note: rawNote }
+        );
+        if (!resp.ok || !payload || !payload.ok || !payload.case) {
+          const code = (payload && payload.error_code) || "invalid_note";
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors[code] || I18N.en.errors.invalid_note;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors[code] || I18N.ar.errors.invalid_note;
+          setCaseFeedback("error", msgEn, msgAr);
+          return;
+        }
+        $("case-note-input").value = "";
+        syncUpdatedCaseAcrossState(payload.case);
+        setCaseFeedback("ok", I18N.en.caseWorkspace.noteAddedFeedback, I18N.ar.caseWorkspace.noteAddedFeedback);
+        renderReportView();
+      } catch (_err) {
+        setCaseFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    function updateSaveCaseButton(ctx) {
+      const l = currentLang();
+      const t = I18N[l];
+      const btn = $("save-case");
+      if (!ctx || !ctx.report) {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      if (state.savingCase) {
+        btn.textContent = t.savingCaseBtn;
+        btn.disabled = true;
+      } else if (ctx.savedCase) {
+        btn.textContent = t.savedCaseBtn(ctx.savedCase.case_id);
+        btn.disabled = true;
+      } else if (!ctx.report.analysis_id) {
+        btn.hidden = true;
+      } else {
+        btn.textContent = t.saveCaseBtn;
+        btn.disabled = false;
+      }
+    }
+
+    function renderCaseWorkspace(savedCase) {
+      const l = currentLang();
+      const t = I18N[l];
+      const cw = t.caseWorkspace;
+      const section = $("case-workspace");
+      if (!savedCase) {
+        section.hidden = true;
+        return;
+      }
+      section.hidden = false;
+      $("case-workspace-heading").textContent = cw.heading;
+
+      const idsWrap = $("case-workspace-ids");
+      idsWrap.replaceChildren();
+      const caseLink = dom("a", "case-id-link");
+      caseLink.href = `#case/${savedCase.case_id}`;
+      caseLink.appendChild(codeLtr(savedCase.case_id));
+      idsWrap.append(
+        caseLink,
+        dom("small", "", cw.policyLabel),
+        codeLtr(savedCase.policy_id || "")
+      );
+
+      $("case-status-label").textContent = cw.statusLabel;
+      const statusSel = $("case-status-select");
+      statusSel.replaceChildren();
+      ["New", "In review", "Closed"].forEach(stVal => {
+        const opt = dom("option", "", t.caseStatuses[stVal] || stVal);
+        opt.value = stVal;
+        opt.selected = savedCase.status === stVal;
+        statusSel.appendChild(opt);
+      });
+      $("case-status-save").textContent = cw.statusSaveBtn;
+
+      $("case-tag-label").textContent = cw.tagLabel;
+      $("case-tag-input").placeholder = cw.tagPlaceholder;
+      $("case-tag-add").textContent = cw.tagAddBtn;
+
+      const tagsList = $("case-tags-list");
+      tagsList.replaceChildren();
+      const tags = Array.isArray(savedCase.tags) ? savedCase.tags : [];
+      $("case-tags-empty").hidden = tags.length > 0;
+      $("case-tags-empty").firstChild.textContent = cw.tagsEmpty;
+      tags.forEach(tagText => {
+        const li = dom("li", "tag-chip");
+        const rmBtn = dom("button", "tag-remove-btn", "×");
+        rmBtn.type = "button";
+        rmBtn.setAttribute("aria-label", cw.removeTagAria(tagText));
+        rmBtn.onclick = () => submitCaseTagMutation(tagText, "remove");
+        li.append(bdiText(tagText), rmBtn);
+        tagsList.appendChild(li);
+      });
+
+      $("case-note-label").textContent = cw.noteLabel;
+      $("case-note-input").placeholder = cw.notePlaceholder;
+      $("case-note-add").textContent = cw.noteAddBtn;
+
+      const notesList = $("case-notes-list");
+      notesList.replaceChildren();
+      const notes = Array.isArray(savedCase.notes) ? savedCase.notes : [];
+      $("case-notes-empty").hidden = notes.length > 0;
+      $("case-notes-empty").firstChild.textContent = cw.notesEmpty;
+      notes.forEach(noteObj => {
+        const li = dom("li", "note-item");
+        const meta = dom("div", "note-meta");
+        meta.append(codeLtr(noteObj.created_at), document.createTextNode(" · "), codeLtr(noteObj.note_id));
+        const body = dom("p", "note-body");
+        body.appendChild(bdiText(noteObj.note_text));
+        li.append(meta, body);
+        notesList.appendChild(li);
+      });
+    }
+
+    async function loadCasesList() {
+      const l = currentLang();
+      const t = I18N[l];
+      state.casesErrorMsg = null;
+      const params = new URLSearchParams();
+      if (state.casesFilters.q) params.set("q", state.casesFilters.q);
+      if (state.casesFilters.status) params.set("status", state.casesFilters.status);
+      if (state.casesFilters.verdict) params.set("verdict", state.casesFilters.verdict);
+      if (state.casesFilters.tag) params.set("tag", state.casesFilters.tag);
+      params.set("lang", l);
+
+      try {
+        const resp = await fetch(`/cases?${params.toString()}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          state.casesErrorMsg = (payload && payload.message && payload.message[l]) || t.errors.server_error;
+          renderCasesView();
+          return;
+        }
+        state.casesListing = {
+          total_saved: payload.total_saved || 0,
+          matched_count: payload.matched_count || 0,
+          available_tags: Array.isArray(payload.available_tags) ? payload.available_tags : [],
+          cases: Array.isArray(payload.cases) ? payload.cases : []
+        };
+        renderCasesView();
+      } catch (_err) {
+        state.casesErrorMsg = t.errors.server_error;
+        renderCasesView();
+      }
+    }
+
+    function statusBadgeClass(st) {
+      if (st === "In review") return "badge-unverified";
+      if (st === "Closed") return "badge-verified";
+      return "badge-neutral";
+    }
+
+    function renderCasesView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const cp = t.casesPage;
+
+      $("cases-title").textContent = cp.title;
+      $("cases-intro").textContent = cp.intro;
+      $("cases-search-label").textContent = cp.searchLabel;
+      $("cases-search").placeholder = cp.searchPlaceholder;
+      $("cases-search").value = state.casesFilters.q;
+
+      $("cases-status-filter-label").textContent = cp.statusFilterLabel;
+      const stSel = $("cases-status-filter");
+      stSel.replaceChildren();
+      stSel.appendChild(new Option(cp.allStatuses, "", false, state.casesFilters.status === ""));
+      ["New", "In review", "Closed"].forEach(stVal => {
+        stSel.appendChild(new Option(t.caseStatuses[stVal] || stVal, stVal, false, state.casesFilters.status === stVal));
+      });
+
+      $("cases-verdict-filter-label").textContent = cp.verdictFilterLabel;
+      const vdSel = $("cases-verdict-filter");
+      vdSel.replaceChildren();
+      vdSel.appendChild(new Option(cp.allVerdicts, "", false, state.casesFilters.verdict === ""));
+      const shortVerdicts = l === "ar"
+        ? { CLEAN: "منخفض الخطورة (CLEAN)", SUSPICIOUS: "مشبوه (SUSPICIOUS)", MALICIOUS: "خبيث (MALICIOUS)" }
+        : { CLEAN: "CLEAN (Unverified)", SUSPICIOUS: "SUSPICIOUS", MALICIOUS: "MALICIOUS" };
+      ["CLEAN", "SUSPICIOUS", "MALICIOUS"].forEach(vVal => {
+        vdSel.appendChild(new Option(shortVerdicts[vVal], vVal, false, state.casesFilters.verdict === vVal));
+      });
+
+      $("cases-tag-filter-label").textContent = cp.tagFilterLabel;
+      const tgSel = $("cases-tag-filter");
+      tgSel.replaceChildren();
+      tgSel.appendChild(new Option(cp.allTags, "", false, state.casesFilters.tag === ""));
+      state.casesListing.available_tags.forEach(tgVal => {
+        tgSel.appendChild(new Option(tgVal, tgVal.toLowerCase(), false, state.casesFilters.tag === tgVal.toLowerCase()));
+      });
+
+      $("cases-apply-btn").textContent = cp.applyBtn;
+      $("cases-reset-btn").textContent = cp.resetBtn;
+      $("cases-count-summary").textContent = cp.countSummary(
+        state.casesListing.matched_count,
+        state.casesListing.total_saved
+      );
+
+      const errEl = $("cases-error");
+      errEl.textContent = state.casesErrorMsg || "";
+
+      const emptyEl = $("cases-empty");
+      const listEl = $("cases-list");
+      listEl.replaceChildren();
+
+      if (state.casesListing.cases.length === 0) {
+        emptyEl.hidden = false;
+        emptyEl.textContent = state.casesListing.total_saved === 0 ? cp.emptyDatabase : cp.emptyFiltered;
+        return;
+      }
+
+      emptyEl.hidden = true;
+      state.casesListing.cases.forEach(c => {
+        const li = dom("li", "case-list-card");
+        const top = dom("div", "case-card-top");
+        const left = dom("div", "batch-item-main");
+        const metaRow = dom("div", "case-card-meta");
+
+        const idLink = dom("a", "case-id-link");
+        idLink.href = `#case/${c.case_id}`;
+        idLink.appendChild(codeLtr(c.case_id));
+        metaRow.appendChild(idLink);
+
+        metaRow.appendChild(
+          dom("span", `badge-status ${statusBadgeClass(c.status)}`, t.caseStatuses[c.status] || c.status)
+        );
+        const vCls = c.verdict === "MALICIOUS" ? "badge-mismatch" : c.verdict === "SUSPICIOUS" ? "badge-unverified" : "badge-neutral";
+        metaRow.appendChild(dom("span", `badge-status ${vCls}`, t.report.verdictLabels[c.verdict] || c.verdict));
+        metaRow.appendChild(codeLtr(`${c.score} / ${c.max_score || 100}`));
+        metaRow.appendChild(codeLtr(c.filename));
+        left.appendChild(metaRow);
+
+        const detailsRow = dom("div", "case-card-meta");
+        if (c.subject) {
+          detailsRow.append(dom("strong", "", cp.subjectPrefix), bdiText(c.subject));
+        }
+        if (c.sender_address) {
+          detailsRow.append(dom("small", "", cp.senderPrefix), codeLtr(c.sender_address));
+        }
+        detailsRow.append(dom("small", "", cp.savedAtPrefix), codeLtr(c.created_at));
+        detailsRow.appendChild(dom("span", "badge-status badge-neutral", cp.notesCount(c.note_count || 0)));
+        left.appendChild(detailsRow);
+
+        if (Array.isArray(c.tags) && c.tags.length > 0) {
+          const tgUl = dom("ul", "tag-list");
+          c.tags.forEach(tg => {
+            const tgLi = dom("li", "tag-chip");
+            tgLi.appendChild(bdiText(tg));
+            tgUl.appendChild(tgLi);
+          });
+          left.appendChild(tgUl);
+        }
+
+        const right = dom("div", "batch-item-actions");
+        const openBtn = dom("button", "secondary-btn", cp.openCaseBtn);
+        openBtn.type = "button";
+        openBtn.onclick = () => openSavedCaseById(c.case_id, true);
+        right.appendChild(openBtn);
+
+        top.append(left, right);
+        li.appendChild(top);
+        listEl.appendChild(li);
+      });
     }
 
     function renderBatchPanel() {
@@ -741,6 +1463,9 @@ html[data-theme="dark"] {
           const shortVerdict = I18N[l].report.verdictLabels[v] || v;
           meta.appendChild(dom("span", `badge-status ${vBadgeCls}`, shortVerdict));
           meta.appendChild(codeLtr(`${item.reportData.score} / ${item.reportData.max_score || 100}`));
+          if (item.savedCase) {
+            meta.appendChild(codeLtr(item.savedCase.case_id));
+          }
         } else if (item.status === "error") {
           meta.appendChild(dom("span", "badge-status badge-mismatch", t.statusError));
         }
@@ -754,7 +1479,7 @@ html[data-theme="dark"] {
 
         if (item.status === "done") {
           const actions = dom("div", "batch-item-actions");
-          const isCurrent = item.id === state.selectedItemId && location.hash === "#result";
+          const isCurrent = state.activeMode === "session" && item.id === state.selectedItemId && location.hash === "#result";
           const openBtn = dom("button", "secondary-btn", isCurrent ? t.activeResultBtn : t.openResultBtn);
           openBtn.type = "button";
           openBtn.setAttribute("aria-label", t.openResultAria(item.filename));
@@ -782,7 +1507,7 @@ html[data-theme="dark"] {
       completed.forEach(item => {
         const btn = dom("button", "session-pill");
         btn.type = "button";
-        const active = item.id === state.selectedItemId;
+        const active = state.activeMode === "session" && item.id === state.selectedItemId;
         btn.setAttribute("aria-pressed", String(active));
         const nameSpan = dom("span", "");
         nameSpan.dir = "ltr";
@@ -827,7 +1552,6 @@ html[data-theme="dark"] {
         svg.appendChild(fill);
       }
 
-      // Threshold tick marks at 25% (SUSPICIOUS) and 60% (MALICIOUS)
       for (const pct of [25, 60]) {
         const angle = Math.PI * (1 - pct / 100);
         const cx = 90 + 68 * Math.cos(angle);
@@ -920,7 +1644,7 @@ html[data-theme="dark"] {
       return "unknown";
     }
 
-    function buildStructuredReportDom(data, l) {
+    function buildStructuredReportDom(data, l, savedCase = null) {
       const r = I18N[l].report;
       const frag = document.createDocumentFragment();
       const verdict = data.verdict || "CLEAN";
@@ -967,6 +1691,16 @@ html[data-theme="dark"] {
         item.append(dom("span", "", label), valueNode);
         metaGrid.appendChild(item);
       };
+      if (savedCase && savedCase.case_id) {
+        addMeta(r.metaCaseId, codeLtr(savedCase.case_id));
+        addMeta(
+          r.metaCaseStatus,
+          dom("span", `badge-status ${statusBadgeClass(savedCase.status)}`, I18N[l].caseStatuses[savedCase.status] || savedCase.status)
+        );
+        if (savedCase.policy_id) {
+          addMeta(r.metaPolicyId, codeLtr(savedCase.policy_id));
+        }
+      }
       addMeta(r.metaFile, codeLtr(data.filename));
       let formatNode;
       if (uiFormat === "eml") {
@@ -1281,41 +2015,70 @@ html[data-theme="dark"] {
       return frag;
     }
 
+    function activeRouteName() {
+      const h = location.hash || "";
+      if (h === "#cases") return "cases";
+      if (h === "#result" || h.startsWith("#case/")) return "result";
+      return "analysis";
+    }
+
     function syncView(focusHeading = false) {
-      const result = location.hash === "#result";
-      $("analysis-view").hidden = result;
-      $("result-view").hidden = !result;
-      $(result ? "analysis-link" : "result-link").removeAttribute("aria-current");
-      $(result ? "result-link" : "analysis-link").setAttribute("aria-current", "page");
-      renderBatchPanel();
+      const h = location.hash || "";
+      if (h.startsWith("#case/")) {
+        const cid = decodeURIComponent(h.slice(6));
+        if (!state.openedSavedCase || state.openedSavedCase.case_id !== cid || state.activeMode !== "saved_case") {
+          openSavedCaseById(cid, false);
+        }
+      }
+      const route = activeRouteName();
+      $("analysis-view").hidden = route !== "analysis";
+      $("result-view").hidden = route !== "result";
+      $("cases-view").hidden = route !== "cases";
+
+      ["analysis-link", "result-link", "cases-link"].forEach(linkId => {
+        $(linkId).removeAttribute("aria-current");
+      });
+      $(route === "cases" ? "cases-link" : route === "result" ? "result-link" : "analysis-link").setAttribute("aria-current", "page");
+
+      if (route === "cases") {
+        loadCasesList();
+      } else {
+        renderBatchPanel();
+      }
+
       if (focusHeading) {
         document.querySelector("aside").classList.remove("expanded");
         $("menu").setAttribute("aria-expanded", "false");
-        $(result ? "result-title" : "title").focus();
+        $(route === "cases" ? "cases-title" : route === "result" ? "result-title" : "title").focus();
       }
     }
     window.addEventListener("hashchange", () => syncView(true));
     document.querySelector(".skip").onclick = event => {
       event.preventDefault();
-      $(location.hash === "#result" ? "result-title" : "title").focus();
+      const route = activeRouteName();
+      $(route === "cases" ? "cases-title" : route === "result" ? "result-title" : "title").focus();
     };
 
     function renderReportView() {
       const l = currentLang();
       const t = I18N[l];
-      const report = getSelectedReport();
+      const ctx = getActiveResultContext();
       renderSessionSwitcher();
-      $("empty-result").hidden = Boolean(report);
+      renderCaseFeedback();
+      $("empty-result").hidden = Boolean(ctx && ctx.report);
       const container = $("results");
       container.replaceChildren();
-      if (!report) {
+      if (!ctx || !ctx.report) {
         $("report-toolbar").hidden = true;
+        $("case-workspace").hidden = true;
         document.title = t.pageTitle;
         return;
       }
-      container.appendChild(buildStructuredReportDom(report, l));
+      updateSaveCaseButton(ctx);
+      renderCaseWorkspace(ctx.savedCase);
+      container.appendChild(buildStructuredReportDom(ctx.report, l, ctx.savedCase));
       $("report-toolbar").hidden = false;
-      const stem = String(report.filename || "report").replace(/\.(eml|pdf)$/i, "");
+      const stem = String(ctx.report.filename || "report").replace(/\.(eml|pdf)$/i, "");
       document.title = `${t.reportTitlePrefix} - ${stem} (${l.toUpperCase()})`;
     }
 
@@ -1345,6 +2108,7 @@ html[data-theme="dark"] {
       renderStatus();
       renderBatchPanel();
       renderReportView();
+      renderCasesView();
     }
 
     async function analyzeSingleItem(item) {
@@ -1380,7 +2144,8 @@ html[data-theme="dark"] {
             headers: {
               "Content-Type": isPdf ? "application/pdf" : "message/rfc822",
               "Accept": "application/json",
-              "X-Filename": encodeURIComponent(file.name)
+              "X-Filename": encodeURIComponent(file.name),
+              "X-CSRF-Token": CSRF_TOKEN
             },
             body: file
           });
@@ -1407,13 +2172,15 @@ html[data-theme="dark"] {
         return;
       }
 
-      // Sample analysis
       try {
         const resp = await fetch(
           "/analyze?sample=" + encodeURIComponent(item.sampleId) + "&lang=" + encodeURIComponent(l),
           {
             method: "POST",
-            headers: { "Accept": "application/json" }
+            headers: {
+              "Accept": "application/json",
+              "X-CSRF-Token": CSRF_TOKEN
+            }
           }
         );
         let payload = null;
@@ -1452,7 +2219,7 @@ html[data-theme="dark"] {
         while (cursor < newItems.length) {
           const current = newItems[cursor++];
           await analyzeSingleItem(current);
-          if (current.status === "done" && !state.selectedItemId) {
+          if (current.status === "done" && !state.selectedItemId && state.activeMode === "session") {
             state.selectedItemId = current.id;
             renderReportView();
           }
@@ -1465,7 +2232,9 @@ html[data-theme="dark"] {
 
       const firstSuccess = newItems.find(it => it.status === "done");
       if (firstSuccess && !state.manualSelectDuringBatch) {
+        state.activeMode = "session";
         state.selectedItemId = firstSuccess.id;
+        setCaseFeedback(null, null, null);
       } else if (!firstSuccess && newItems.length === 1 && newItems[0].status === "error") {
         state.topErrorCode = newItems[0].errorCode;
         state.topServerErrorMsg = newItems[0].serverErrorMsg;
@@ -1501,6 +2270,7 @@ html[data-theme="dark"] {
         filename: file.name,
         status: "queued",
         reportData: null,
+        savedCase: null,
         errorCode: null,
         serverErrorMsg: null,
         file
@@ -1523,6 +2293,7 @@ html[data-theme="dark"] {
         filename,
         status: "queued",
         reportData: null,
+        savedCase: null,
         errorCode: null,
         serverErrorMsg: null,
         file: null
@@ -1569,7 +2340,7 @@ html[data-theme="dark"] {
       try {
         $("file").files = files;
       } catch (_assignErr) {
-        // Browsers that disallow programmatic FileList assignment still use state.pendingFiles
+        // Fallback to state.pendingFiles when programmatic FileList assignment is disallowed
       }
       setSelectedFiles(files);
     };
@@ -1590,6 +2361,42 @@ html[data-theme="dark"] {
     $("analyze").onclick = () => runUploadedFiles();
     $("lang").onchange = () => applyLanguage();
     $("download").onclick = () => window.print();
+    $("save-case").onclick = () => saveCurrentAnalysisToCase();
+    $("case-status-save").onclick = () => submitCaseStatusUpdate();
+    $("case-tag-add").onclick = () => submitCaseTagMutation($("case-tag-input").value, "add");
+    $("case-tag-input").onkeydown = event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submitCaseTagMutation($("case-tag-input").value, "add");
+      }
+    };
+    $("case-note-add").onclick = () => submitCaseNote();
+
+    function applyCaseFiltersFromInputs() {
+      state.casesFilters.q = $("cases-search").value.trim();
+      state.casesFilters.status = $("cases-status-filter").value;
+      state.casesFilters.verdict = $("cases-verdict-filter").value;
+      state.casesFilters.tag = $("cases-tag-filter").value;
+      loadCasesList();
+    }
+    $("cases-apply-btn").onclick = () => applyCaseFiltersFromInputs();
+    $("cases-search").onkeydown = event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        applyCaseFiltersFromInputs();
+      }
+    };
+    $("cases-status-filter").onchange = () => applyCaseFiltersFromInputs();
+    $("cases-verdict-filter").onchange = () => applyCaseFiltersFromInputs();
+    $("cases-tag-filter").onchange = () => applyCaseFiltersFromInputs();
+    $("cases-reset-btn").onclick = () => {
+      state.casesFilters = { q: "", status: "", verdict: "", tag: "" };
+      $("cases-search").value = "";
+      $("cases-status-filter").value = "";
+      $("cases-verdict-filter").value = "";
+      $("cases-tag-filter").value = "";
+      loadCasesList();
+    };
 
     applyLanguage();
     syncView();

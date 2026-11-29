@@ -32,9 +32,9 @@ import platform_local
 
 
 @pytest.fixture
-def local_web_server() -> Iterator[tuple[str, int]]:
-    """Run platform_local ThreadingHTTPServer on an ephemeral 127.0.0.1 port."""
-    server = platform_local.create_server("127.0.0.1", 0)
+def local_web_server(tmp_path: Path) -> Iterator[tuple[str, int]]:
+    """Run platform_local ThreadingHTTPServer on an ephemeral 127.0.0.1 port with disposable DB."""
+    server = platform_local.create_server("127.0.0.1", 0, db_path=tmp_path / "platform_test.sqlite3")
     host, port = server.server_address[0], server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -415,7 +415,7 @@ class TestUploadValidationBatchAndHostileInputs:
         assert exc_info.value.error_code == "oversized_file"
 
     def test_server_enforces_25_mib_before_reading_request_body(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path
     ) -> None:
         read_calls: list[int] = []
 
@@ -430,7 +430,9 @@ class TestUploadValidationBatchAndHostileInputs:
                 self.rfile.read = tracked_read  # type: ignore[method-assign]
                 super().do_POST()
 
-        server = platform_local.ThreadingHTTPServer(("127.0.0.1", 0), SpyHandler)
+        server = platform_local.LocalHTTPServer(
+            ("127.0.0.1", 0), SpyHandler, db_path=tmp_path / "spy.sqlite3"
+        )
         host, port = server.server_address[0], server.server_address[1]
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()

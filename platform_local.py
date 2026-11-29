@@ -6,14 +6,25 @@ Start locally on Windows:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import datetime as dt
+import hmac
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path, PurePosixPath, PureWindowsPath
+import re
+import secrets
 import sys
+import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from phishing_analyzer.case_store import (
+    CASE_ID_RE,
+    CaseStore,
+    CaseStoreError,
+    serialize_policy_snapshot,
+)
 from phishing_analyzer.cli import InputValidationError, _verify_looks_like_email
 from phishing_analyzer.config import (
     EnvSettings,
@@ -51,10 +62,15 @@ from phishing_analyzer.scoring import score_email
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES_DIR = ROOT / "samples"
+DEFAULT_DB_PATH = ROOT / ".cache" / "platform_cases.sqlite3"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_SIZE_MB = 25.0
 LIMIT = int(MAX_SIZE_MB * 1024 * 1024)
+MAX_JSON_BODY_BYTES = 64 * 1024
+MAX_TRANSIENT_ANALYSES = 200
+
+_CASE_SUBROUTE_RE = re.compile(r"^/cases/(CASE-\d{8}-[0-9A-F]{8})(?:/(status|tags|notes))?$")
 
 # Fixed server-side allowlist mapping sample IDs to actual synthetic .eml filenames in samples/
 SAMPLE_ALLOWLIST: dict[str, dict[str, str]] = {
@@ -142,6 +158,54 @@ ERROR_MESSAGES: dict[str, tuple[str, str]] = {
         "Unknown sample ID. Select one of the allowlisted synthetic samples.",
         "معرّف العينة غير صالح. يرجى اختيار إحدى العينات التجريبية المعتمدة.",
     ),
+    "origin_forbidden": (
+        "Cross-origin or untrusted Host request blocked. State-changing requests must originate from http://127.0.0.1.",
+        "تم حظر طلب من مصدر خارجي أو مضيف غير موثوق. يجب أن تصدر طلبات التعديل من http://127.0.0.1.",
+    ),
+    "csrf_invalid": (
+        "Missing or invalid CSRF security token. Reload the local workspace and try again.",
+        "رمز الحماية CSRF مفقود أو غير صالح. أعد تحميل مساحة العمل المحلية وحاول مرة أخرى.",
+    ),
+    "invalid_json": (
+        "Malformed JSON request payload.",
+        "بنية بيانات الطلب (JSON) غير صالحة.",
+    ),
+    "payload_too_large": (
+        "Request payload exceeds the 64 KiB metadata limit.",
+        "حجم بيانات الطلب يتجاوز الحد المسموح به (64 كيبيبايت).",
+    ),
+    "analysis_not_found": (
+        "Transient analysis result has expired or was cleared after restart. Re-analyze the file before saving.",
+        "انتهت صلاحية نتيجة التحليل المؤقتة أو مُسحت بعد إعادة التشغيل. أعد تحليل الملف قبل الحفظ.",
+    ),
+    "case_not_found": (
+        "Requested case ID was not found in the local database.",
+        "لم يُعثر على معرّف القضية المطلوب في قاعدة البيانات المحلية.",
+    ),
+    "invalid_status": (
+        "Invalid case status. Allowed values are New, In review, or Closed.",
+        "حالة القضية غير صالحة. القيم المسموح بها: New أو In review أو Closed.",
+    ),
+    "invalid_verdict": (
+        "Invalid verdict filter. Allowed values are CLEAN, SUSPICIOUS, or MALICIOUS.",
+        "عامل تصفية التصنيف غير صالح. القيم المسموح بها: CLEAN أو SUSPICIOUS أو MALICIOUS.",
+    ),
+    "invalid_tag": (
+        "Invalid tag. Enter a non-empty tag up to 40 characters.",
+        "الوسم غير صالح. أدخل وسمًا غير فارغ لا يتجاوز 40 حرفًا.",
+    ),
+    "too_many_tags": (
+        "Maximum of 20 tags per case reached.",
+        "تم بلوغ الحد الأقصى البالغ 20 وسمًا للقضية الواحدة.",
+    ),
+    "invalid_note": (
+        "Invalid note. Enter a non-empty note up to 4,000 characters.",
+        "الملاحظة غير صالحة. أدخل ملاحظة غير فارغة لا تتجاوز 4000 حرف.",
+    ),
+    "raw_bytes_forbidden": (
+        "Raw upload or attachment bytes are never persisted to the case database.",
+        "لا يُسمح بحفظ الملفات الخام أو بايتات المرفقات داخل قاعدة بيانات القضايا.",
+    ),
     "server_error": (
         "Unable to complete local analysis. Verify the local server is running on 127.0.0.1.",
         "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1.",
@@ -221,7 +285,7 @@ code.ltr.hash,code.ltr.url-ioc{word-break:break-all}
 small{color:#46615f}
 @page{size:A4 portrait;margin:11mm 13mm}
 @media print{
-  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#analysis-view,.no-print{display:none!important}
+  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#analysis-view,#cases-view,.no-print{display:none!important}
   #result-view{display:block!important}
   html,body{background:#fff!important;color:#111!important;font-size:9.5pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none!important;width:100%!important;margin:0!important;padding:0!important}
@@ -567,15 +631,15 @@ def build_structured_evidence(
     }
 
 
-def analyze_email_bytes(
+def analyze_email_bytes_with_policy(
     raw: bytes,
     *,
     source_name: str = "uploaded_email.eml",
     analyzed_at: dt.datetime | None = None,
     config: ScoringConfig | None = None,
     env: EnvSettings | None = None,
-) -> dict[str, object]:
-    """Run the offline analyzer pipeline on raw .eml or .pdf bytes and return structured evidence."""
+) -> tuple[dict[str, object], tuple[str, str, dict[str, object]]]:
+    """Run the offline analyzer pipeline and return `(structured_evidence, policy_snapshot_tuple)`."""
     if not raw or not raw.strip():
         raise WebInputError("empty_file", 400)
     if len(raw) > LIMIT:
@@ -589,7 +653,8 @@ def analyze_email_bytes(
 
     active_env = env if env is not None else load_env_settings(ROOT / ".env")
     active_config = config if config is not None else load_scoring_config(ROOT / "config/scoring_rules.toml")
-    secrets = (active_env.vt_api_key,) if active_env.vt_api_key else ()
+    secrets_tuple = (active_env.vt_api_key,) if active_env.vt_api_key else ()
+    trusted_ids = resolve_trusted_authserv_ids(active_env, active_config)
 
     if is_pdf:
         try:
@@ -601,7 +666,6 @@ def analyze_email_bytes(
             _verify_looks_like_email(raw, Path(source_name))
         except InputValidationError as exc:
             raise WebInputError("invalid_eml", 400) from exc
-        trusted_ids = resolve_trusted_authserv_ids(active_env, active_config)
         parsed_email = parse_eml_bytes(raw, trusted_authserv_ids=trusted_ids or None)
 
     iocs = extract_iocs(parsed_email)
@@ -611,7 +675,7 @@ def analyze_email_bytes(
     ts = (analyzed_at or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     analyzed_at_str = ts.strftime("%Y-%m-%d %H:%M:%S UTC (+00:00)")
 
-    return build_structured_evidence(
+    evidence = build_structured_evidence(
         parsed_email,
         iocs,
         enrichment,
@@ -619,13 +683,39 @@ def analyze_email_bytes(
         source_name=source_name,
         analyzed_at_str=analyzed_at_str,
         max_score=active_config.thresholds.max_score,
-        secrets=secrets,
+        secrets=secrets_tuple,
     )
+    policy_tuple = serialize_policy_snapshot(active_config, trusted_authserv_ids=trusted_ids)
+    return evidence, policy_tuple
+
+
+def analyze_email_bytes(
+    raw: bytes,
+    *,
+    source_name: str = "uploaded_email.eml",
+    analyzed_at: dt.datetime | None = None,
+    config: ScoringConfig | None = None,
+    env: EnvSettings | None = None,
+) -> dict[str, object]:
+    """Run the offline analyzer pipeline on raw .eml or .pdf bytes and return structured evidence."""
+    evidence, _policy = analyze_email_bytes_with_policy(
+        raw,
+        source_name=source_name,
+        analyzed_at=analyzed_at,
+        config=config,
+        env=env,
+    )
+    return evidence
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         return
+
+    @property
+    def app_server(self) -> LocalHTTPServer:
+        assert isinstance(self.server, LocalHTTPServer)
+        return self.server
 
     def reply(self, code: int, data: bytes, mime: str) -> None:
         self.send_response(code)
@@ -643,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.reply(code, body, "application/json; charset=utf-8")
 
-    def reply_error_negotiated(self, err: WebInputError, *, ar: bool) -> None:
+    def reply_error_negotiated(self, err: WebInputError | CaseStoreError, *, ar: bool) -> None:
         en_msg, ar_msg = ERROR_MESSAGES.get(err.error_code, ERROR_MESSAGES["server_error"])
         if "application/json" in (self.headers.get("Accept") or ""):
             self.reply_json(
@@ -662,29 +752,206 @@ class Handler(BaseHTTPRequestHandler):
         port = getattr(self.server, "server_port", PORT)
         return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
 
+    def _verify_mutation_security(self) -> None:
+        """Enforce strict local Host, explicit matching Origin, Sec-Fetch-Site, and CSRF token."""
+        if not self.local():
+            self.close_connection = True
+            raise WebInputError("origin_forbidden", 403)
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        if origin != f"http://{host}":
+            self.close_connection = True
+            raise WebInputError("origin_forbidden", 403)
+        sec_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if sec_site and sec_site != "same-origin":
+            self.close_connection = True
+            raise WebInputError("origin_forbidden", 403)
+        provided_csrf = self.headers.get("X-CSRF-Token") or ""
+        if not provided_csrf or not hmac.compare_digest(provided_csrf, self.app_server.csrf_token):
+            self.close_connection = True
+            raise WebInputError("csrf_invalid", 403)
+
+    def _read_bounded_json(self) -> dict[str, object]:
+        ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if ctype != "application/json":
+            self.close_connection = True
+            raise WebInputError("invalid_json", 400)
+        if self.headers.get("Transfer-Encoding") is not None:
+            self.close_connection = True
+            raise WebInputError("invalid_json", 400)
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            self.close_connection = True
+            raise WebInputError("invalid_json", 400)
+        try:
+            size = int(raw_len)
+        except ValueError as exc:
+            self.close_connection = True
+            raise WebInputError("invalid_json", 400) from exc
+        if size <= 0:
+            self.close_connection = True
+            raise WebInputError("invalid_json", 400)
+        if size > MAX_JSON_BODY_BYTES:
+            self.close_connection = True
+            raise WebInputError("payload_too_large", 413)
+        raw_body = self.rfile.read(size)
+        try:
+            parsed = json.loads(raw_body.decode("utf-8"))
+        except Exception as exc:
+            raise WebInputError("invalid_json", 400) from exc
+        if not isinstance(parsed, dict):
+            raise WebInputError("invalid_json", 400)
+        return parsed
+
+    def _configured_secrets(self) -> tuple[str, ...]:
+        env = load_env_settings(ROOT / ".env")
+        return (env.vt_api_key,) if env.vt_api_key else ()
+
     def do_GET(self) -> None:
         if not self.local():
             self.send_error(403)
             return
-        route = urlsplit(self.path)
-        if route.path == "/samples":
-            self.reply_json(200, {"ok": True, "samples": list_available_samples()})
-            return
-        if route.path != "/":
-            self.send_error(404)
+        host = self.headers.get("Host", "")
+        if self.headers.get("Origin") not in (None, f"http://{host}"):
+            self.send_error(403)
             return
 
-        samples_json = json.dumps(list_available_samples(), ensure_ascii=False)
-        html_doc = (
-            (ROOT / "platform.html")
-            .read_text(encoding="utf-8-sig")
-            .replace("/*THEME*/", STYLE)
-            .replace("/*SAMPLES_JSON*/", samples_json)
-        )
-        self.reply(200, html_doc.encode("utf-8"), "text/html; charset=utf-8")
+        route = urlsplit(self.path)
+        qs = parse_qs(route.query)
+        ar = qs.get("lang") == ["ar"]
+
+        try:
+            if route.path == "/samples":
+                self.reply_json(200, {"ok": True, "samples": list_available_samples()})
+                return
+            if route.path == "/session":
+                self.reply_json(200, {"ok": True, "csrf_token": self.app_server.csrf_token})
+                return
+            if route.path == "/cases":
+                listing = self.app_server.case_store.list_cases(
+                    query=qs.get("q", [""])[0],
+                    status=qs.get("status", [""])[0],
+                    verdict=qs.get("verdict", [""])[0],
+                    tag=qs.get("tag", [""])[0],
+                )
+                self.reply_json(200, {"ok": True, **listing})
+                return
+            if route.path.startswith("/cases/"):
+                case_id = unquote(route.path.removeprefix("/cases/")).strip("/")
+                if not CASE_ID_RE.match(case_id):
+                    raise CaseStoreError("case_not_found", 404)
+                detail = self.app_server.case_store.get_case(case_id)
+                self.reply_json(200, {"ok": True, "case": detail})
+                return
+            if route.path != "/":
+                self.send_error(404)
+                return
+
+            samples_json = json.dumps(list_available_samples(), ensure_ascii=False)
+            csrf_json = json.dumps(self.app_server.csrf_token)
+            html_doc = (
+                (ROOT / "platform.html")
+                .read_text(encoding="utf-8-sig")
+                .replace("/*THEME*/", STYLE)
+                .replace("/*SAMPLES_JSON*/", samples_json)
+                .replace("/*CSRF_TOKEN*/", csrf_json)
+            )
+            self.reply(200, html_doc.encode("utf-8"), "text/html; charset=utf-8")
+        except (WebInputError, CaseStoreError) as err:
+            self.reply_error_negotiated(err, ar=ar)
+        except Exception:
+            self.reply_error_negotiated(WebInputError("server_error", 500), ar=ar)
 
     def do_POST(self) -> None:
         route = urlsplit(self.path)
+        qs = parse_qs(route.query)
+        ar = qs.get("lang") == ["ar"]
+
+        # 1. Persistent SQLite mutation routes (/cases and /cases/<id>/...)
+        if route.path == "/cases" or route.path.startswith("/cases/"):
+            try:
+                self._verify_mutation_security()
+                payload = self._read_bounded_json()
+
+                if route.path == "/cases":
+                    analysis_id = str(payload.get("analysis_id") or "").strip()
+                    idem_raw = str(payload.get("idempotency_key") or analysis_id).strip()
+                    if not analysis_id:
+                        raise WebInputError("invalid_json", 400)
+
+                    # Check SQLite idempotency key first so retries succeed even after restart
+                    if idem_raw:
+                        existing = self.app_server.case_store.get_by_idempotency_key(idem_raw)
+                        if existing is not None:
+                            self.reply_json(
+                                200,
+                                {
+                                    "ok": True,
+                                    "created": False,
+                                    "deduplicated": True,
+                                    "case": existing,
+                                },
+                            )
+                            return
+
+                    transient = self.app_server.get_transient_analysis(analysis_id)
+                    if transient is None:
+                        raise WebInputError("analysis_not_found", 404)
+                    evidence, policy_tuple = transient
+                    created, saved = self.app_server.case_store.save_case(
+                        evidence,
+                        policy_tuple,
+                        idempotency_key=idem_raw or analysis_id,
+                    )
+                    self.reply_json(
+                        201 if created else 200,
+                        {
+                            "ok": True,
+                            "created": created,
+                            "deduplicated": not created,
+                            "case": saved,
+                        },
+                    )
+                    return
+
+                m = _CASE_SUBROUTE_RE.match(route.path)
+                if m is None or m.group(2) is None:
+                    self.close_connection = True
+                    self.send_error(404)
+                    return
+                case_id, action_kind = m.group(1), m.group(2)
+                if action_kind == "status":
+                    status_val = str(payload.get("status") or "")
+                    updated = self.app_server.case_store.update_status(case_id, status_val)
+                    self.reply_json(200, {"ok": True, "case": updated})
+                    return
+                if action_kind == "tags":
+                    tag_val = str(payload.get("tag") or "")
+                    tag_action = str(payload.get("action") or "add")
+                    updated = self.app_server.case_store.update_tag(
+                        case_id,
+                        tag_val,
+                        action=tag_action,
+                        secrets_to_redact=self._configured_secrets(),
+                    )
+                    self.reply_json(200, {"ok": True, "case": updated})
+                    return
+                if action_kind == "notes":
+                    note_val = str(payload.get("note") or "")
+                    note_obj, updated = self.app_server.case_store.add_note(
+                        case_id,
+                        note_val,
+                        secrets_to_redact=self._configured_secrets(),
+                    )
+                    self.reply_json(201, {"ok": True, "note": note_obj, "case": updated})
+                    return
+            except (WebInputError, CaseStoreError) as err:
+                self.reply_error_negotiated(err, ar=ar)
+            except Exception:
+                self.reply_error_negotiated(WebInputError("server_error", 500), ar=ar)
+            return
+
+        # 2. Stateless transient analysis route (/analyze)
         host = self.headers.get("Host", "")
         if not self.local() or self.headers.get("Origin") not in (None, f"http://{host}"):
             self.close_connection = True
@@ -695,10 +962,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
-        qs = parse_qs(route.query)
-        ar = qs.get("lang") == ["ar"]
         sample_param = qs.get("sample", [None])[0]
-
         try:
             if sample_param is not None:
                 source_name, raw_bytes = resolve_allowlisted_sample(sample_param)
@@ -733,8 +997,12 @@ class Handler(BaseHTTPRequestHandler):
                     source_name = sanitize_upload_filename(raw_hdr_name)
                 raw_bytes = self.rfile.read(size)
 
-            analysis = analyze_email_bytes(raw_bytes, source_name=source_name)
-            self.reply_json(200, analysis)
+            analysis, policy_tuple = analyze_email_bytes_with_policy(
+                raw_bytes, source_name=source_name
+            )
+            analysis_id = self.app_server.remember_transient_analysis(analysis, policy_tuple)
+            response_payload = {**analysis, "analysis_id": analysis_id}
+            self.reply_json(200, response_payload)
         except WebInputError as err:
             self.reply_error_negotiated(err, ar=ar)
         except Exception:
@@ -742,14 +1010,66 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class LocalHTTPServer(ThreadingHTTPServer):
-    """ThreadingHTTPServer without Windows SO_REUSEADDR port sharing."""
+    """Loopback-only ThreadingHTTPServer holding CaseStore, CSRF token, and transient RAM cache."""
 
     allow_reuse_address = sys.platform != "win32"
 
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        RequestHandlerClass: type[BaseHTTPRequestHandler],
+        *,
+        db_path: Path,
+    ) -> None:
+        if server_address[0] != "127.0.0.1":
+            raise ValueError(
+                f"Refusing to bind local triage server to {server_address[0]!r}; only '127.0.0.1' is permitted."
+            )
+        self.case_store = CaseStore(db_path)
+        self.csrf_token = secrets.token_urlsafe(32)
+        self._transient_lock = threading.Lock()
+        self._transient_analyses: OrderedDict[
+            str, tuple[dict[str, object], tuple[str, str, dict[str, object]]]
+        ] = OrderedDict()
+        super().__init__(server_address, RequestHandlerClass)
 
-def create_server(host: str = HOST, port: int = PORT) -> ThreadingHTTPServer:
-    """Create a local-only ThreadingHTTPServer instance bound to 127.0.0.1."""
-    return LocalHTTPServer((host, port), Handler)
+    def remember_transient_analysis(
+        self,
+        evidence: dict[str, object],
+        policy_tuple: tuple[str, str, dict[str, object]],
+    ) -> str:
+        analysis_id = f"anl_{secrets.token_hex(12)}"
+        stored_copy = json.loads(json.dumps(evidence, ensure_ascii=False))
+        with self._transient_lock:
+            self._transient_analyses[analysis_id] = (stored_copy, policy_tuple)
+            while len(self._transient_analyses) > MAX_TRANSIENT_ANALYSES:
+                self._transient_analyses.popitem(last=False)
+        return analysis_id
+
+    def get_transient_analysis(
+        self, analysis_id: str
+    ) -> tuple[dict[str, object], tuple[str, str, dict[str, object]]] | None:
+        with self._transient_lock:
+            entry = self._transient_analyses.get(analysis_id)
+            if entry is None:
+                return None
+            self._transient_analyses.move_to_end(analysis_id)
+            return entry
+
+
+def create_server(
+    host: str = HOST,
+    port: int = PORT,
+    *,
+    db_path: Path | str | None = None,
+) -> LocalHTTPServer:
+    """Create a local-only ThreadingHTTPServer bound strictly to 127.0.0.1."""
+    if host != "127.0.0.1":
+        raise ValueError(
+            f"Refusing to bind local triage server to {host!r}; only '127.0.0.1' is permitted."
+        )
+    resolved_db = Path(db_path) if db_path is not None else DEFAULT_DB_PATH
+    return LocalHTTPServer((host, port), Handler, db_path=resolved_db)
 
 
 if __name__ == "__main__":
