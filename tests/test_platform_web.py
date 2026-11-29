@@ -440,3 +440,51 @@ class TestUploadValidationOverridesAndEscaping:
             assert ("موثقة من خادم معتمد" if ar_flag else "Verified by trusted MTA") in rendered
             assert ("تجاوز عالي الثقة" if ar_flag else "High-Confidence Override") in rendered
             assert re.search(r"10\s*/\s*100", rendered) is not None
+
+
+def test_phase_one_views_drop_area_and_local_icons(repo_root):
+    from html.parser import HTMLParser
+
+    class Layout(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.ids = {}
+            self.icons = []
+            self.sections = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "section":
+                self.sections.append(attrs.get("id"))
+            if "id" in attrs:
+                self.ids[attrs["id"]] = (attrs, self.sections[-1:] or [])
+            if tag == "svg":
+                self.icons.append(attrs)
+
+        def handle_endtag(self, tag):
+            if tag == "section":
+                self.sections.pop()
+
+    layout = Layout()
+    layout.feed((repo_root / "platform.html").read_text(encoding="utf-8"))
+    assert layout.ids["analysis-link"][0]["aria-current"] == "page"
+    assert "aria-current" not in layout.ids["result-link"][0]
+    assert "hidden" in layout.ids["result-view"][0]
+    assert layout.ids["drop-zone"][1] == layout.ids["file"][1] == ["analysis-view"]
+    assert "multiple" not in layout.ids["file"][0]
+    assert layout.ids["empty-result"][1] == layout.ids["download"][1] == ["result-view"]
+    assert len(layout.icons) >= 10
+    assert all(icon.get("aria-hidden") == "true" for icon in layout.icons)
+
+
+@pytest.mark.parametrize("sample_id,score,verdict", [
+    ("clean", 10, "CLEAN"), ("suspicious", 40, "SUSPICIOUS"), ("malicious", 100, "MALICIOUS"),
+])
+def test_verdict_presentation_keeps_sample_scores(sample_id, score, verdict):
+    name, raw = platform_local.resolve_allowlisted_sample(sample_id)
+    report = platform_local.analyze_email_bytes(raw, source_name=name)
+    assert (report["score"], report["verdict"]) == (score, verdict)
+    for language, note in (("en", "Offline reputation checks were skipped."), ("ar", "لم تُفحص سمعة المؤشرات")):
+        html = report["html"][language]
+        assert '<span class="verdict-badge"><svg' in html
+        assert (note in html) == (verdict == "CLEAN")

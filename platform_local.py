@@ -443,6 +443,20 @@ def _render_report_html(
     }
     verdict_text = verdict_labels.get(verdict_enum, str(verdict_enum))
 
+    verdict_icons = {
+        Verdict.CLEAN: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.1",
+        Verdict.SUSPICIOUS: "M12 3l10 18H2z M12 9v5 M12 17v.1",
+        Verdict.MALICIOUS: "M8 2h8l6 6v8l-6 6H8l-6-6V8z M12 7v6 M12 17v.1",
+    }
+    icon = (
+        '<svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24">'
+        f'<path d="{verdict_icons[verdict_enum]}"/></svg>'
+    )
+    clean_note = choose(
+        "The score is below the suspicious threshold. Offline reputation checks were skipped.",
+        "الدرجة دون حدّ الاشتباه. لم تُفحص سمعة المؤشرات في وضع عدم الاتصال.",
+    ) if verdict_enum == Verdict.CLEAN else ""
+
     score_cap_html = ""
     if score_result.raw_score != score_result.score:
         score_cap_html = (
@@ -467,8 +481,9 @@ def _render_report_html(
     hero_parts: list[str] = [
         f'<section class="report-card report-hero {verdict_cls}">',
         f"<h2>{escape(choose('Phishing Email Triage Report', 'تقرير فرز وتحليل البريد التصيّدي'))}</h2>",
+        f'<p>{clean_note}</p>' if clean_note else '',
         '<div class="verdict-row">',
-        f'<span class="verdict-badge">{escape(verdict_text)}</span>',
+        f'<span class="verdict-badge">{icon}{escape(verdict_text)}</span>',
         f'<div><div class="score-box"><bdi dir="ltr">{score_result.score} / 100</bdi></div>{score_cap_html}</div>',
         "</div>",
         f'<div class="score-sub">{escape(thresholds_note)}</div>',

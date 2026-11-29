@@ -4,20 +4,90 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Phishing Email Analyzer — Local Triage</title>
-  <style>/*THEME*/</style>
+  <style>/*THEME*/
+:root {
+  --canvas:#f1f5f3; --surface:#ffffff; --ink:#183732; --muted:#48645d;
+  --line:#a2b5af; --accent:#145e50; --on-accent:#ffffff; --focus:#00725e;
+  --rail:#0e332e; --rail-text:#e9f5ef; --rail-muted:#b3cbc3;
+  --space-1:.5rem; --space-2:1rem; --space-3:1.5rem; --space-4:2rem;
+  --font-ui:"Segoe UI",Tahoma,Arial,sans-serif; --font-code:Consolas,monospace;
+}
+html[data-theme="dark"] {
+  --canvas:#101d1b; --surface:#192c28; --ink:#e3f2ea; --muted:#b4cbc1;
+  --line:#647e73; --accent:#a5e4c9; --on-accent:#11352a; --focus:#8ee2be;
+}
+.skip {position:absolute;inset-inline-start:1rem;top:-10rem;z-index:5;background:white;color:#153b34;padding:12px}
+.skip:focus {top:6px}
+@media screen {
+  body{display:grid;grid-template-columns:15rem minmax(0,1fr);min-height:100vh;font-family:var(--font-ui);background:var(--canvas);color:var(--ink)}
+  aside{background:var(--rail);color:var(--rail-text);padding:var(--space-3) var(--space-2)}
+  .brand{display:flex;align-items:center;gap:.75rem;font-size:1.18rem;margin:0 .4rem 2rem}
+  .mark{border:2px solid #9bd6bf;border-radius:7px;padding:0 5px;color:#b9efda;font-family:var(--font-code)}
+  nav{display:grid;gap:4px}
+  nav a,nav button{display:flex;align-items:center;gap:.75rem;min-height:44px;padding:9px 12px;border:0;border-radius:5px;font:inherit;color:var(--rail-text);text-decoration:none;text-align:start}
+  nav a[aria-current="page"]{background:#235a4d;font-weight:650} nav button:disabled{background:transparent;opacity:1;color:var(--rail-muted)}
+  .soon{margin-inline-start:auto;font-size:.75rem;color:var(--rail-muted)}
+  .nav-icon{width:1.2rem;text-align:center;font-family:var(--font-code)}
+  .workspace,main{min-width:0} header{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);padding:10px clamp(16px,4vw,56px);flex-wrap:wrap}
+  .tools{display:flex;align-items:center;gap:8px}.offline{font-size:.9rem;font-weight:600}.offline::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-inline-end:8px}
+  main{max-width:1180px;margin:0 auto;padding:clamp(20px,4vw,56px)}
+  h1,h2,h3,.score-box,.hero-intro{color:var(--ink)} h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.035em}
+  .hero-intro{margin:0 0 var(--space-4)}.hero-intro p,small,.toolbar-hint,.score-sub,.meta-item span,.rule-id{color:var(--muted)}
+  .panel{padding:0;border:0;background:transparent}
+  .control-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-2)}
+  .upload-box,.sample-box,section.report-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
+  .upload-box .actions{margin:1rem 0}.sample-box .actions{display:grid}
+  button,select,.picker{min-height:44px}
+  button{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled){filter:brightness(.92);background:var(--accent)}
+  select,#theme,.picker,button.sample-btn{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+  button.sample-btn{display:grid;gap:0;text-align:start;width:100%}button.sample-btn.active,button.sample-btn:hover:not(:disabled),#theme:hover{background:var(--canvas);color:var(--ink);border-color:var(--accent)}
+  .picker{display:inline-flex;align-items:center;position:relative;padding:8px 15px;border-radius:8px;font-weight:600;cursor:pointer}
+  .picker input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+  :focus-visible,.picker:focus-within{outline:3px solid var(--focus);outline-offset:3px}aside :focus-visible{outline-color:#b9efda}
+  .source-bar,.meta-grid,th,code.ltr{background:var(--surface);color:var(--ink)}
+  .source-bar{border-inline-start:3px solid var(--accent);margin-top:var(--space-2)}
+  code.ltr{font-family:var(--font-code)}.report-card{overflow-wrap:anywhere}
+
+  @media(max-width:1050px){.control-grid{grid-template-columns:1fr}}
+  @media(max-width:740px){body{display:block}aside{padding:8px 16px}.brand{margin:0}.rail-head{display:flex;align-items:center;justify-content:space-between}nav{margin-top:8px}aside:not(.expanded) nav{display:none}header{padding:8px 16px}main{padding:20px 16px}.meta-grid{grid-template-columns:1fr}.upload-box,.sample-box,section.report-card{padding:16px}}
+  @media(min-width:741px){#menu{display:none}}
+}
+@media print{.skip,aside,.no-print{display:none!important}.workspace{display:block}}
+.icon{width:1.3rem;height:1.3rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.drop-zone{display:grid;place-items:center;gap:.6rem;padding:1.25rem;text-align:center;border:2px dashed var(--muted);background:var(--canvas);border-radius:8px}
+.drop-zone.dragging{outline:3px solid var(--focus)}
+.report-hero.verdict-clean{border-top-color:#6b7882}
+.verdict-clean .verdict-badge{background:#e9eef2;color:#344452;border-color:#768491}
+.verdict-badge .icon{margin-inline-end:.4rem}
+[hidden]{display:none!important}</style>
 </head>
 <body>
+<a class="skip no-print" href="#content" data-en="Skip to content" data-ar="انتقل إلى المحتوى"></a>
+  <aside class="no-print">
+    <div class="rail-head"><div class="brand"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 5h18v14H3z M3 6l9 7 9-7"/></svg><b id="brand"></b></div><button id="menu" type="button" aria-expanded="false" aria-controls="navigation" data-en="Menu" data-ar="القائمة"></button></div>
+    <nav id="navigation"><button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span data-en="Dashboard" data-ar="لوحة المعلومات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<a id="analysis-link" href="#analysis" aria-current="page"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 4v16 M4 12h16"/></svg><span data-en="New analysis" data-ar="تحليل جديد"></span></a>
+<a id="result-link" href="#result"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 4v16h16 M8 16v-4 M13 16V7 M18 16v-6"/></svg><span data-en="Result" data-ar="النتيجة"></span></a>
+<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></svg><span data-en="Cases" data-ar="القضايا"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg><span data-en="IOCs" data-ar="المؤشرات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6"/></svg><span data-en="Reports" data-ar="التقارير"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6 M13 6h8 M3 16h12 M19 16h2 M10 3v6 M16 13v6"/></svg><span data-en="Rules" data-ar="القواعد"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
+<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span data-en="Settings" data-ar="الإعدادات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button></nav>
+  </aside>
+  <div class="workspace">
   <header class="no-print">
-    <b id="brand">◈ &nbsp; EMAIL TRIAGE · LOCAL OFFLINE</b>
+    <span class="offline" data-en="Offline workspace" data-ar="مساحة عمل دون اتصال"></span>
+    <div class="tools"><button id="theme" type="button" aria-pressed="false" data-en="Dark mode" data-ar="الوضع الداكن"></button>
     <select id="lang" aria-label="Language / اللغة">
       <option value="en">English</option>
       <option value="ar">العربية</option>
-    </select>
+    </select></div>
   </header>
 
-  <main>
+  <main id="content" tabindex="-1">
+    <section id="analysis-view" aria-labelledby="title">
     <div class="hero-intro no-print">
-      <h1 id="title"></h1>
+      <h1 id="title" tabindex="-1"></h1>
       <p id="intro"></p>
     </div>
 
@@ -25,9 +95,9 @@
       <div class="control-grid">
         <div class="upload-box">
           <h2 id="upload-heading"></h2>
-          <div class="actions">
-            <input id="file" type="file" accept=".eml,.pdf,message/rfc822,application/pdf">
-            <button id="analyze" type="button" disabled></button>
+          <div id="drop-zone" class="drop-zone"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6"/></svg><strong data-en="Drop one EML or PDF here" data-ar="أفلت ملف EML أو PDF واحدًا هنا"></strong>
+            <label class="picker"><span data-en="Choose file" data-ar="اختر ملفًا"></span><input id="file" type="file" accept=".eml,.pdf,message/rfc822,application/pdf"></label></div>
+          <div class="actions"><button id="analyze" type="button" disabled></button>
           </div>
           <small id="limit"></small>
         </div>
@@ -47,13 +117,18 @@
 
     <p id="status" class="status-msg no-print" role="status" aria-live="polite"></p>
 
+    </section>
+    <section id="result-view" aria-labelledby="result-title" hidden>
+      <h1 class="no-print" id="result-title" tabindex="-1" data-en="Result" data-ar="النتيجة"></h1>
+      <p id="empty-result" data-en="Analyze a file or a sample to see its result." data-ar="حلّل ملفًا أو عيّنة لعرض النتيجة."></p>
     <div id="report-toolbar" class="toolbar no-print" hidden>
       <button id="download" type="button"></button>
       <span id="print-hint" class="toolbar-hint"></span>
     </div>
 
-    <div id="results"></div>
-  </main>
+    <div id="results" tabindex="-1"></div>
+    </section>
+  </main></div>
 
   <script>
     const $ = id => document.getElementById(id);
@@ -62,24 +137,25 @@
 
     const I18N = {
       en: {
-        brand: "◈   EMAIL TRIAGE · LOCAL OFFLINE (127.0.0.1)",
+        brand: "Mail Triage",
         pageTitle: "Phishing Email Analyzer — Local Triage",
         reportTitlePrefix: "Triage Report",
-        title: "Offline Phishing Email Triage",
-        intro: "Inspect .eml messages locally on 127.0.0.1 and review the transparent evidence behind every risk point.",
+        title: "New analysis",
+        intro: "Inspect an email or PDF and trace the evidence behind its risk score.",
         uploadHeading: "Upload an .eml or .pdf file",
         analyzeBtn: "Analyze uploaded file",
-        limit: "Accepted formats: .eml or .pdf files · up to 25 MiB · 0 external network requests",
+        limit: "EML or PDF · Up to 25 MiB",
         sampleHeading: "Try a sample",
-        sampleHint: "Run the exact same analysis pipeline on a bundled synthetic email from samples/:",
+        sampleHint: "Choose a synthetic email to analyze.",
         selectedLabel: "Selected email / file:",
-        noneSelected: "None selected yet — choose an .eml or .pdf file, or click a synthetic sample above.",
+        noneSelected: "No file selected",
         uploadedTag: "Uploaded file",
         sampleTag: "Synthetic sample",
         printBtn: "Print / Save as PDF",
         printHint: "Choose \"Save as PDF\" in the browser print dialog (A4 report-only layout).",
         analyzingPrefix: "Analyzing",
         errors: {
+          single_file: "Choose one file at a time.",
           choose_first: "Select an .eml or .pdf file before clicking Analyze.",
           empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
           oversized_file: "The selected file exceeds the 25 MiB limit. Choose an .eml or .pdf file up to 25 MiB.",
@@ -92,24 +168,25 @@
         fileAria: "Choose an .eml or .pdf file"
       },
       ar: {
-        brand: "◈   فرز البريد التصيّدي · محلي دون اتصال (127.0.0.1)",
+        brand: "فرز البريد",
         pageTitle: "محلل البريد التصيّدي — فرز محلي",
         reportTitlePrefix: "تقرير فرز البريد",
-        title: "تحليل وفرز البريد التصيّدي دون اتصال",
-        intro: "افحص رسائل البريد بصيغة ‎.eml‎ أو ‎.pdf‎ محليًا على 127.0.0.1 وراجع الأدلة التفصيلية وراء كل نقطة خطورة.",
+        title: "تحليل جديد",
+        intro: "افحص رسالة بريد أو مستند PDF وراجع الأدلة التي تحدّد درجة الخطورة.",
         uploadHeading: "رفع ملف بريد أو مستند (‎.eml‎ أو ‎.pdf‎)",
         analyzeBtn: "تحليل الملف المرفوع",
-        limit: "الصيغ المقبولة: ملفات ‎.eml‎ أو ‎.pdf‎ · حتى 25 ميبيبايت · صفر اتصالات خارجية",
+        limit: "EML أو PDF · حتى 25 ميبيبايت",
         sampleHeading: "جرّب عينة جاهزة",
-        sampleHint: "شغّل مسار التحليل ذاته على إحدى الرسائل الاصطناعية المضمّنة في مجلد samples/:",
+        sampleHint: "اختر رسالة تجريبية لتحليلها.",
         selectedLabel: "الملف المحدد:",
-        noneSelected: "لم يتم اختيار ملف بعد — اختر ملف ‎.eml‎ أو ‎.pdf‎ أو انقر على إحدى العينات التجريبية أعلاه.",
+        noneSelected: "لم يُحدّد ملف",
         uploadedTag: "ملف مرفوع",
         sampleTag: "عينة تجريبية",
         printBtn: "طباعة التقرير / حفظ كملف PDF",
         printHint: "اختر «Save as PDF / حفظ بتنسيق PDF» من نافذة الطباعة (تخطيط A4 للتقرير فقط).",
         analyzingPrefix: "جارٍ تحليل",
         errors: {
+          single_file: "اختر ملفًا واحدًا في كل مرة.",
           choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ أولًا قبل النقر على زر التحليل.",
           empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
           oversized_file: "يتجاوز حجم الملف الحد الأقصى المسموح به (25 ميبيبايت). يرجى اختيار ملف ‎.eml‎ أو ‎.pdf‎ لا يتجاوز 25 ميبيبايت.",
@@ -215,9 +292,28 @@
       }
     }
 
+    function syncView(focusHeading = false) {
+      const result = location.hash === "#result";
+      $("analysis-view").hidden = result;
+      $("result-view").hidden = !result;
+      $(result ? "analysis-link" : "result-link").removeAttribute("aria-current");
+      $(result ? "result-link" : "analysis-link").setAttribute("aria-current", "page");
+      if (focusHeading) {
+        document.querySelector("aside").classList.remove("expanded");
+        $("menu").setAttribute("aria-expanded", "false");
+        $(result ? "result-title" : "title").focus();
+      }
+    }
+    window.addEventListener("hashchange", () => syncView(true));
+    document.querySelector(".skip").onclick = event => {
+      event.preventDefault();
+      $(location.hash === "#result" ? "result-title" : "title").focus();
+    };
+
     function renderReportView() {
       const l = currentLang();
       const t = I18N[l];
+      $("empty-result").hidden = Boolean(state.reportData);
       if (!state.reportData) {
         $("results").replaceChildren();
         $("report-toolbar").hidden = true;
@@ -235,6 +331,10 @@
       const t = I18N[l];
       document.documentElement.lang = l;
       document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+      document.querySelectorAll("[data-en][data-ar]").forEach(node => {
+        node.textContent = node.dataset[l];
+      });
+      $("navigation").setAttribute("aria-label", l === "ar" ? "التنقل الرئيسي" : "Main navigation");
       $("brand").textContent = t.brand;
       $("title").textContent = t.title;
       $("intro").textContent = t.intro;
@@ -283,6 +383,7 @@
         }
 
         state.reportData = payload;
+        location.hash = "result";
         state.errorCode = null;
         state.serverErrorMsg = null;
         renderStatus(null);
@@ -368,6 +469,34 @@
       );
     }
 
+    const dropZone = $("drop-zone");
+    for (const eventName of ["dragover", "drop"]) {
+      window.addEventListener(eventName, event => {
+        if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+      });
+    }
+    dropZone.ondragover = event => {
+      event.preventDefault();
+      if (!state.busy) dropZone.classList.add("dragging");
+    };
+    dropZone.ondragleave = event => {
+      if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove("dragging");
+    };
+    dropZone.ondrop = event => {
+      event.preventDefault();
+      dropZone.classList.remove("dragging");
+      if (state.busy) return;
+      const files = event.dataTransfer.files;
+      if (files.length !== 1) {
+        $("file").value = "";
+        $("file").onchange();
+        state.errorCode = "single_file";
+        renderStatus(null);
+        return;
+      }
+      $("file").files = files;
+      $("file").onchange();
+    };
     $("file").onchange = () => {
       const file = $("file").files && $("file").files[0];
       state.errorCode = null;
@@ -386,11 +515,22 @@
       renderStatus(null);
     };
 
+    $("theme").onclick = () => {
+      const dark = document.documentElement.dataset.theme !== "dark";
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      $("theme").setAttribute("aria-pressed", String(dark));
+    };
+    $("menu").onclick = () => {
+      const expanded = document.querySelector("aside").classList.toggle("expanded");
+      $("menu").setAttribute("aria-expanded", String(expanded));
+    };
+
     $("analyze").onclick = () => runUploadedFile();
     $("lang").onchange = () => applyLanguage();
     $("download").onclick = () => window.print();
 
     applyLanguage();
+    syncView();
   </script>
 </body>
 </html>
