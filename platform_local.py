@@ -215,6 +215,22 @@ ERROR_MESSAGES: dict[str, tuple[str, str]] = {
         "Invalid export format. Allowed values are csv or json.",
         "تنسيق التصدير غير صالح. القيم المسموح بها: csv أو json.",
     ),
+    "invalid_rule_config": (
+        "Invalid scoring rule or threshold configuration. Points must be integers 0–100 and thresholds must satisfy 0 < suspicious < malicious <= 100.",
+        "إعدادات القواعد أو الحدود غير صالحة. يجب أن تكون النقاط أعدادًا صحيحة بين 0 و100 وأن تحقق الحدود ‎0 < suspicious < malicious <= 100‎.",
+    ),
+    "invalid_settings": (
+        "Invalid workspace preference value. Language must be 'en' or 'ar' and theme must be 'light' or 'dark'.",
+        "قيمة إعدادات مساحة العمل غير صالحة. يجب أن تكون اللغة en أو ar والسمة light أو dark.",
+    ),
+    "invalid_retention": (
+        "Invalid retention window. Enter an integer number of days (1–3650 to prune, or 0 to disable automatic retention).",
+        "فترة الاحتفاظ غير صالحة. أدخل عدد أيام صحيحًا (من 1 إلى 3650 للحذف التلقائي، أو 0 لتعطيل الاحتفاظ الزمني).",
+    ),
+    "delete_confirmation_required": (
+        "Explicit confirmation ('DELETE') is required before permanently removing stored case data.",
+        "يلزم التأكيد الصريح ('DELETE') قبل الحذف النهائي لبيانات القضايا المحفوظة.",
+    ),
     "server_error": (
         "Unable to complete local analysis. Verify the local server is running on 127.0.0.1.",
         "تعذّر إكمال التحليل المحلي. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1.",
@@ -294,7 +310,7 @@ code.ltr.hash,code.ltr.url-ioc{word-break:break-all}
 small{color:#46615f}
 @page{size:A4 portrait;margin:11mm 13mm}
 @media print{
-  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#dashboard-view,#analysis-view,#cases-view,#iocs-view,.no-print{display:none!important}
+  header,.hero-intro,.panel,#status,#report-toolbar,#session-switcher,#dashboard-view,#analysis-view,#cases-view,#iocs-view,#rules-view,#settings-view,.no-print{display:none!important}
   body:not([data-route="reports"]) #result-view{display:block!important}
   body:not([data-route="reports"]) #reports-view{display:none!important}
   body[data-route="reports"] #result-view{display:none!important}
@@ -850,6 +866,12 @@ class Handler(BaseHTTPRequestHandler):
         env = load_env_settings(ROOT / ".env")
         return (env.vt_api_key,) if env.vt_api_key else ()
 
+    def _base_config_and_trusted_ids(self) -> tuple[EnvSettings, ScoringConfig, tuple[str, ...]]:
+        env = load_env_settings(ROOT / ".env")
+        base_cfg = load_scoring_config(ROOT / "config/scoring_rules.toml")
+        trusted_ids = resolve_trusted_authserv_ids(env, base_cfg)
+        return env, base_cfg, trusted_ids
+
     def do_GET(self) -> None:
         if not self.local():
             self.send_error(403)
@@ -873,6 +895,31 @@ class Handler(BaseHTTPRequestHandler):
             if route.path == "/dashboard":
                 summary = self.app_server.case_store.get_dashboard_summary()
                 self.reply_json(200, {"ok": True, **summary})
+                return
+            if route.path == "/rules":
+                _env, base_cfg, trusted_ids = self._base_config_and_trusted_ids()
+                rules_state = self.app_server.case_store.get_rules_state(
+                    base_cfg,
+                    trusted_authserv_ids=trusted_ids,
+                    rule_labels_ar=AR_RULES,
+                    category_labels_ar=AR_CATEGORIES,
+                )
+                self.reply_json(200, {"ok": True, **rules_state})
+                return
+            if route.path == "/settings":
+                settings_state = self.app_server.case_store.get_settings_state()
+                self.reply_json(200, {"ok": True, **settings_state})
+                return
+            if route.path == "/settings/retention-preview":
+                raw_days = qs.get("days", [""])[0].strip()
+                if not raw_days:
+                    raise CaseStoreError("invalid_retention", 400)
+                try:
+                    days_int = int(raw_days)
+                except ValueError as exc:
+                    raise CaseStoreError("invalid_retention", 400) from exc
+                preview = self.app_server.case_store.preview_retention(days_int)
+                self.reply_json(200, {"ok": True, **preview})
                 return
             if route.path == "/iocs":
                 inv = self.app_server.case_store.list_iocs(
@@ -951,12 +998,22 @@ class Handler(BaseHTTPRequestHandler):
 
             samples_json = json.dumps(list_available_samples(), ensure_ascii=False)
             csrf_json = json.dumps(self.app_server.csrf_token)
+            cur_settings = self.app_server.case_store.get_settings_state()
+            initial_settings_json = json.dumps(
+                {
+                    "language": cur_settings["language"],
+                    "theme": cur_settings["theme"],
+                    "retention_days": cur_settings["retention_days"],
+                },
+                ensure_ascii=False,
+            )
             html_doc = (
                 (ROOT / "platform.html")
                 .read_text(encoding="utf-8-sig")
                 .replace("/*THEME*/", STYLE)
                 .replace("/*SAMPLES_JSON*/", samples_json)
                 .replace("/*CSRF_TOKEN*/", csrf_json)
+                .replace("/*INITIAL_SETTINGS_JSON*/", initial_settings_json)
             )
             self.reply(200, html_doc.encode("utf-8"), "text/html; charset=utf-8")
         except (WebInputError, CaseStoreError) as err:
@@ -968,6 +1025,56 @@ class Handler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         qs = parse_qs(route.query)
         ar = qs.get("lang") == ["ar"]
+
+        # 0. Phase 5 persistent mutation routes (/rules, /settings) — same-origin + CSRF enforced
+        if route.path in ("/rules", "/rules/reset", "/settings", "/settings/retention", "/settings/delete"):
+            try:
+                self._verify_mutation_security()
+                payload = self._read_bounded_json()
+                store = self.app_server.case_store
+                _env, base_cfg, trusted_ids = self._base_config_and_trusted_ids()
+                label_kwargs = {
+                    "trusted_authserv_ids": trusted_ids,
+                    "rule_labels_ar": AR_RULES,
+                    "category_labels_ar": AR_CATEGORIES,
+                }
+                if route.path == "/rules":
+                    state = store.save_rules_policy(base_cfg, payload, **label_kwargs)
+                    self.reply_json(200, {"ok": True, **state})
+                    return
+                if route.path == "/rules/reset":
+                    if payload.get("confirm") is not True:
+                        raise CaseStoreError("invalid_rule_config", 400)
+                    state = store.reset_rules_policy(base_cfg, **label_kwargs)
+                    self.reply_json(200, {"ok": True, **state})
+                    return
+                if route.path == "/settings":
+                    state = store.update_preferences(
+                        language=payload.get("language"),
+                        theme=payload.get("theme"),
+                        retention_days=payload.get("retention_days"),
+                    )
+                    self.reply_json(200, {"ok": True, **state})
+                    return
+                if route.path == "/settings/retention":
+                    result = store.apply_retention(payload.get("retention_days"))
+                    self.reply_json(200, {"ok": True, **result})
+                    return
+                if route.path == "/settings/delete":
+                    reset_rules = payload.get("reset_rules", False)
+                    result = store.delete_stored_data(
+                        confirm_token=payload.get("confirm"),
+                        reset_rules=reset_rules if isinstance(reset_rules, bool) else None,  # type: ignore[arg-type]
+                        base_config=base_cfg,
+                        trusted_authserv_ids=trusted_ids,
+                    )
+                    self.reply_json(200, {"ok": True, **result})
+                    return
+            except (WebInputError, CaseStoreError) as err:
+                self.reply_error_negotiated(err, ar=ar)
+            except Exception:
+                self.reply_error_negotiated(WebInputError("server_error", 500), ar=ar)
+            return
 
         # 1. Persistent SQLite mutation routes (/cases and /cases/<id>/...)
         if route.path == "/cases" or route.path.startswith("/cases/"):
@@ -1099,8 +1206,12 @@ class Handler(BaseHTTPRequestHandler):
                     source_name = sanitize_upload_filename(raw_hdr_name)
                 raw_bytes = self.rfile.read(size)
 
+            env_now, base_cfg_now, trusted_now = self._base_config_and_trusted_ids()
+            effective_cfg, _pol, _rev = self.app_server.case_store.ensure_active_scoring_config(
+                base_cfg_now, trusted_authserv_ids=trusted_now
+            )
             analysis, policy_tuple = analyze_email_bytes_with_policy(
-                raw_bytes, source_name=source_name
+                raw_bytes, source_name=source_name, config=effective_cfg, env=env_now
             )
             analysis_id = self.app_server.remember_transient_analysis(analysis, policy_tuple)
             response_payload = {**analysis, "analysis_id": analysis_id}

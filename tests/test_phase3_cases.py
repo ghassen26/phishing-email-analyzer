@@ -682,7 +682,7 @@ def test_phase_three_enables_cases_nav_and_keeps_future_pages_disabled(repo_root
     parsed = NavParser()
     parsed.feed(html)
 
-    # Active sidebar links through Phase 4: Dashboard, New analysis, Result, Cases, IOCs, Reports
+    # All 8 Phase 1-5 sidebar links are active once Phase 5 completes
     assert set(parsed.nav_links.keys()) == {
         "dashboard-link",
         "analysis-link",
@@ -690,14 +690,17 @@ def test_phase_three_enables_cases_nav_and_keeps_future_pages_disabled(repo_root
         "cases-link",
         "iocs-link",
         "reports-link",
+        "rules-link",
+        "settings-link",
     }
     assert parsed.nav_links["cases-link"]["href"] == "#cases"
     assert parsed.nav_links["dashboard-link"]["href"] == "#dashboard"
     assert parsed.nav_links["iocs-link"]["href"] == "#iocs"
     assert parsed.nav_links["reports-link"]["href"] == "#reports"
-    # Remaining 2 Phase 5 roadmap items (Rules, Settings) remain disabled with Soon
-    assert parsed.disabled_nav_buttons == 2
-    for view_id in ("dashboard-view", "cases-view", "iocs-view", "reports-view"):
+    assert parsed.nav_links["rules-link"]["href"] == "#rules"
+    assert parsed.nav_links["settings-link"]["href"] == "#settings"
+    assert parsed.disabled_nav_buttons == 0
+    for view_id in ("dashboard-view", "cases-view", "iocs-view", "reports-view", "rules-view", "settings-view"):
         assert view_id in parsed.sections
         assert "hidden" in parsed.sections[view_id]
     for forbidden_sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):

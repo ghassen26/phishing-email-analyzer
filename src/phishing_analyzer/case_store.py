@@ -30,13 +30,21 @@ import secrets
 import sqlite3
 import threading
 
-from phishing_analyzer.config import ScoringConfig
+from phishing_analyzer.config import RuleDefinition, ScoringConfig, ThresholdConfig
 from phishing_analyzer.extractor import defang_domain
 from phishing_analyzer.report import redact_sensitive_strings
 
 VALID_CASE_STATUSES: tuple[str, ...] = ("New", "In review", "Closed")
 VALID_VERDICTS: frozenset[str] = frozenset({"CLEAN", "SUSPICIOUS", "MALICIOUS"})
 CANONICAL_IOC_TYPES: tuple[str, ...] = ("url", "domain", "ip", "sha256")
+CATEGORY_ORDER: dict[str, int] = {
+    "authentication": 0,
+    "headers": 1,
+    "urls_content": 2,
+    "attachments": 3,
+    "threat_intel": 4,
+}
+MAX_RETENTION_DAYS = 3650
 CASE_ID_RE = re.compile(r"^CASE-\d{8}-[0-9A-F]{8}$")
 _FORMULA_TRIGGER_CHARS: frozenset[str] = frozenset({"=", "+", "-", "@", "|"})
 
@@ -57,6 +65,110 @@ class CaseStoreError(ValueError):
 def _utc_now_str(ts: dt.datetime | None = None) -> str:
     active = (ts or dt.datetime.now(dt.UTC)).astimezone(dt.UTC)
     return active.strftime("%Y-%m-%d %H:%M:%S UTC (+00:00)")
+
+
+def _parse_utc_timestamp(raw: str) -> dt.datetime:
+    """Parse stored UTC timestamps ('YYYY-MM-DD HH:MM:SS UTC (+00:00)' or ISO-8601) into aware UTC datetime."""
+    cleaned = raw.strip()
+    if cleaned.endswith(" UTC (+00:00)"):
+        stem = cleaned[: -len(" UTC (+00:00)")]
+        return dt.datetime.strptime(stem, "%Y-%m-%d %H:%M:%S").replace(tzinfo=dt.UTC)
+    if cleaned.endswith("Z"):
+        cleaned = cleaned[:-1] + "+00:00"
+    parsed = dt.datetime.fromisoformat(cleaned)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=dt.UTC)
+    return parsed.astimezone(dt.UTC)
+
+
+def build_effective_scoring_config(
+    base_config: ScoringConfig,
+    overrides: dict[str, object] | None,
+) -> ScoringConfig:
+    """Validate and apply stored rule/threshold overrides onto the baseline ScoringConfig."""
+    if not overrides:
+        return base_config
+    if not isinstance(overrides, dict):
+        raise CaseStoreError("invalid_rule_config", 400)
+    unknown_top = set(overrides.keys()) - {"thresholds", "rules"}
+    if unknown_top:
+        raise CaseStoreError("invalid_rule_config", 400)
+
+    suspicious = base_config.thresholds.suspicious
+    malicious = base_config.thresholds.malicious
+    max_score = base_config.thresholds.max_score
+
+    if "thresholds" in overrides and overrides["thresholds"] is not None:
+        th_raw = overrides["thresholds"]
+        if not isinstance(th_raw, dict):
+            raise CaseStoreError("invalid_rule_config", 400)
+        unknown_th = set(th_raw.keys()) - {"suspicious", "malicious", "max_score"}
+        if unknown_th:
+            raise CaseStoreError("invalid_rule_config", 400)
+        if "suspicious" in th_raw:
+            s_val = th_raw["suspicious"]
+            if isinstance(s_val, bool) or not isinstance(s_val, int):
+                raise CaseStoreError("invalid_rule_config", 400)
+            suspicious = s_val
+        if "malicious" in th_raw:
+            m_val = th_raw["malicious"]
+            if isinstance(m_val, bool) or not isinstance(m_val, int):
+                raise CaseStoreError("invalid_rule_config", 400)
+            malicious = m_val
+        if "max_score" in th_raw:
+            mx_val = th_raw["max_score"]
+            if isinstance(mx_val, bool) or not isinstance(mx_val, int):
+                raise CaseStoreError("invalid_rule_config", 400)
+            max_score = mx_val
+
+    if max_score != 100 or not (0 < suspicious < malicious <= max_score):
+        raise CaseStoreError("invalid_rule_config", 400)
+
+    updated_rules: dict[str, RuleDefinition] = dict(base_config.rules)
+    if "rules" in overrides and overrides["rules"] is not None:
+        rules_raw = overrides["rules"]
+        if not isinstance(rules_raw, dict):
+            raise CaseStoreError("invalid_rule_config", 400)
+        for rule_id, entry in rules_raw.items():
+            if rule_id not in base_config.rules or not isinstance(entry, dict):
+                raise CaseStoreError("invalid_rule_config", 400)
+            unknown_rk = set(entry.keys()) - {"points", "enabled"}
+            if unknown_rk:
+                raise CaseStoreError("invalid_rule_config", 400)
+            base_rule = base_config.rules[rule_id]
+            new_points = base_rule.points
+            new_enabled = base_rule.enabled
+            if "points" in entry:
+                p_val = entry["points"]
+                if isinstance(p_val, bool) or not isinstance(p_val, int) or p_val < 0 or p_val > max_score:
+                    raise CaseStoreError("invalid_rule_config", 400)
+                new_points = p_val
+            if "enabled" in entry:
+                e_val = entry["enabled"]
+                if not isinstance(e_val, bool):
+                    raise CaseStoreError("invalid_rule_config", 400)
+                new_enabled = e_val
+            updated_rules[rule_id] = RuleDefinition(
+                rule_id=rule_id,
+                points=new_points,
+                category=base_rule.category,
+                description=base_rule.description,
+                enabled=new_enabled,
+                force_verdict=base_rule.force_verdict,
+            )
+
+    return ScoringConfig(
+        thresholds=ThresholdConfig(
+            suspicious=suspicious,
+            malicious=malicious,
+            max_score=max_score,
+        ),
+        virustotal=base_config.virustotal,
+        lists=base_config.lists,
+        overrides=base_config.overrides,
+        rules=updated_rules,
+        trusted_authserv_ids=base_config.trusted_authserv_ids,
+    )
 
 
 def _escape_like(term: str) -> str:
@@ -280,9 +392,40 @@ def _migration_002_tags_notes_iocs_and_idempotency(conn: sqlite3.Connection) -> 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_case_iocs_value ON case_iocs(ioc_value_defanged)")
 
 
+def _migration_003_policy_revisions_and_platform_settings(conn: sqlite3.Connection) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS policy_revisions (
+            revision_number INTEGER PRIMARY KEY AUTOINCREMENT,
+            policy_id TEXT NOT NULL REFERENCES scoring_policies(policy_id),
+            policy_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            action_kind TEXT NOT NULL CHECK (
+                action_kind IN ('default_seed', 'custom_update', 'reset_defaults')
+            ),
+            overrides_json TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS platform_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+
+
 MIGRATIONS: tuple[tuple[int, str, Callable[[sqlite3.Connection], None]], ...] = (
     (1, "001_initial_cases_and_policies", _migration_001_initial_cases_and_policies),
     (2, "002_tags_notes_iocs_and_idempotency", _migration_002_tags_notes_iocs_and_idempotency),
+    (
+        3,
+        "003_policy_revisions_and_platform_settings",
+        _migration_003_policy_revisions_and_platform_settings,
+    ),
 )
 
 LATEST_SCHEMA_VERSION: int = MIGRATIONS[-1][0]
@@ -1175,3 +1318,680 @@ class CaseStore:
             "policy_snapshot": detail["policy_snapshot"],
             "evidence": detail["evidence"],
         }
+
+    # ------------------------------------------------------------------
+    # Phase 5: Versioned Scoring Rules & Workspace Settings / Retention
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _upsert_setting(conn: sqlite3.Connection, key: str, value: str, ts: str) -> None:
+        conn.execute(
+            """
+            INSERT INTO platform_settings (setting_key, setting_value, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET
+                setting_value = excluded.setting_value,
+                updated_at = excluded.updated_at
+            """,
+            (key, value, ts),
+        )
+
+    def _ensure_default_revision_locked(
+        self,
+        conn: sqlite3.Connection,
+        base_config: ScoringConfig,
+        trusted_authserv_ids: tuple[str, ...],
+    ) -> sqlite3.Row:
+        active_setting = conn.execute(
+            "SELECT setting_value FROM platform_settings WHERE setting_key = 'active_policy_revision'"
+        ).fetchone()
+        if active_setting is not None:
+            try:
+                rev_num = int(str(active_setting["setting_value"]))
+            except ValueError:
+                rev_num = 0
+            if rev_num > 0:
+                rev_row = conn.execute(
+                    "SELECT * FROM policy_revisions WHERE revision_number = ?", (rev_num,)
+                ).fetchone()
+                if rev_row is not None:
+                    return rev_row
+
+        latest_row = conn.execute(
+            "SELECT * FROM policy_revisions ORDER BY revision_number DESC LIMIT 1"
+        ).fetchone()
+        if latest_row is not None:
+            self._upsert_setting(
+                conn,
+                "active_policy_revision",
+                str(latest_row["revision_number"]),
+                _utc_now_str(),
+            )
+            return latest_row
+
+        # Seed revision 1 from baseline ScoringConfig
+        pol_id, pol_hash, pol_snap = serialize_policy_snapshot(
+            base_config, trusted_authserv_ids=trusted_authserv_ids
+        )
+        now_s = _utc_now_str()
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO scoring_policies (policy_id, policy_hash, created_at, snapshot_json)
+            VALUES (?, ?, ?, ?)
+            """,
+            (pol_id, pol_hash, now_s, json.dumps(pol_snap, ensure_ascii=False)),
+        )
+        cur = conn.execute(
+            """
+            INSERT INTO policy_revisions (policy_id, policy_hash, created_at, action_kind, overrides_json)
+            VALUES (?, ?, ?, 'default_seed', '{}')
+            """,
+            (pol_id, pol_hash, now_s),
+        )
+        rev_id = int(cur.lastrowid or 1)
+        self._upsert_setting(conn, "active_policy_revision", str(rev_id), now_s)
+        seeded = conn.execute(
+            "SELECT * FROM policy_revisions WHERE revision_number = ?", (rev_id,)
+        ).fetchone()
+        assert seeded is not None
+        return seeded
+
+    def ensure_active_scoring_config(
+        self,
+        base_config: ScoringConfig,
+        *,
+        trusted_authserv_ids: tuple[str, ...] = (),
+    ) -> tuple[ScoringConfig, tuple[str, str, dict[str, object]], int]:
+        """Return `(effective_config, (policy_id, policy_hash, snapshot_dict), revision_number)`."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                rev_row = self._ensure_default_revision_locked(
+                    conn, base_config, trusted_authserv_ids
+                )
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                conn.close()
+                raise
+            try:
+                overrides = json.loads(str(rev_row["overrides_json"] or "{}"))
+                effective = build_effective_scoring_config(base_config, overrides)
+                pol_tuple = serialize_policy_snapshot(
+                    effective, trusted_authserv_ids=trusted_authserv_ids
+                )
+                return effective, pol_tuple, int(rev_row["revision_number"])
+            finally:
+                conn.close()
+
+    def get_rules_state(
+        self,
+        base_config: ScoringConfig,
+        *,
+        trusted_authserv_ids: tuple[str, ...] = (),
+        rule_labels_ar: dict[str, str] | None = None,
+        category_labels_ar: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Return default + active rule weights, thresholds, and revision history."""
+        ar_names = rule_labels_ar or {}
+        ar_cats = category_labels_ar or {}
+        effective, (active_pol_id, _active_hash, _active_snap), active_rev = (
+            self.ensure_active_scoring_config(
+                base_config, trusted_authserv_ids=trusted_authserv_ids
+            )
+        )
+        default_pol_id, _def_hash, _def_snap = serialize_policy_snapshot(
+            base_config, trusted_authserv_ids=trusted_authserv_ids
+        )
+
+        ordered_ids = sorted(
+            base_config.rules.keys(),
+            key=lambda rid: (CATEGORY_ORDER.get(base_config.rules[rid].category, 99), rid),
+        )
+        rules_list: list[dict[str, object]] = []
+        modified_count = 0
+        for rid in ordered_ids:
+            def_r = base_config.rules[rid]
+            act_r = effective.rules[rid]
+            is_mod = (act_r.points != def_r.points) or (act_r.enabled != def_r.enabled)
+            if is_mod:
+                modified_count += 1
+            rules_list.append(
+                {
+                    "rule_id": rid,
+                    "category": def_r.category,
+                    "category_ar": ar_cats.get(def_r.category, def_r.category),
+                    "name_en": def_r.description,
+                    "name_ar": ar_names.get(rid, def_r.description),
+                    "default_points": def_r.points,
+                    "active_points": act_r.points,
+                    "default_enabled": def_r.enabled,
+                    "active_enabled": act_r.enabled,
+                    "force_verdict": (
+                        str(def_r.force_verdict) if def_r.force_verdict is not None else None
+                    ),
+                    "is_modified": is_mod,
+                }
+            )
+
+        thresholds_mod = (
+            effective.thresholds.suspicious != base_config.thresholds.suspicious
+            or effective.thresholds.malicious != base_config.thresholds.malicious
+        )
+        is_default = (active_pol_id == default_pol_id) and not modified_count and not thresholds_mod
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                rev_rows = conn.execute(
+                    """
+                    SELECT revision_number, policy_id, action_kind, created_at
+                    FROM policy_revisions
+                    ORDER BY revision_number DESC
+                    LIMIT 12
+                    """
+                ).fetchall()
+                revisions = [
+                    {
+                        "revision_number": int(r["revision_number"]),
+                        "policy_id": str(r["policy_id"]),
+                        "action_kind": str(r["action_kind"]),
+                        "created_at": str(r["created_at"]),
+                    }
+                    for r in rev_rows
+                ]
+            finally:
+                conn.close()
+
+        return {
+            "active_policy_id": active_pol_id,
+            "default_policy_id": default_pol_id,
+            "active_revision": active_rev,
+            "is_default": is_default,
+            "modified_rules_count": modified_count,
+            "thresholds": {
+                "default": {
+                    "suspicious": base_config.thresholds.suspicious,
+                    "malicious": base_config.thresholds.malicious,
+                    "max_score": base_config.thresholds.max_score,
+                },
+                "active": {
+                    "suspicious": effective.thresholds.suspicious,
+                    "malicious": effective.thresholds.malicious,
+                    "max_score": effective.thresholds.max_score,
+                },
+            },
+            "rules": rules_list,
+            "revisions": revisions,
+        }
+
+    def save_rules_policy(
+        self,
+        base_config: ScoringConfig,
+        payload: dict[str, object],
+        *,
+        trusted_authserv_ids: tuple[str, ...] = (),
+        rule_labels_ar: dict[str, str] | None = None,
+        category_labels_ar: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Validate rule/threshold edits, persist a new policy revision, and leave saved cases intact."""
+        if not isinstance(payload, dict) or not payload:
+            raise CaseStoreError("invalid_rule_config", 400)
+        unknown_top = set(payload.keys()) - {"thresholds", "rules"}
+        if unknown_top:
+            raise CaseStoreError("invalid_rule_config", 400)
+        if "thresholds" not in payload and "rules" not in payload:
+            raise CaseStoreError("invalid_rule_config", 400)
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                current_rev_row = self._ensure_default_revision_locked(
+                    conn, base_config, trusted_authserv_ids
+                )
+                current_overrides = json.loads(str(current_rev_row["overrides_json"] or "{}"))
+                current_cfg = build_effective_scoring_config(base_config, current_overrides)
+
+                # Validate incoming partial/full payload against current_cfg first, then normalize overrides relative to base_config
+                merged_for_validation: dict[str, object] = {
+                    "thresholds": {
+                        "suspicious": current_cfg.thresholds.suspicious,
+                        "malicious": current_cfg.thresholds.malicious,
+                        "max_score": current_cfg.thresholds.max_score,
+                    },
+                    "rules": {
+                        rid: {
+                            "points": rdef.points,
+                            "enabled": rdef.enabled,
+                        }
+                        for rid, rdef in current_cfg.rules.items()
+                    },
+                }
+
+                if "thresholds" in payload:
+                    th_in = payload["thresholds"]
+                    if not isinstance(th_in, dict) or not th_in:
+                        raise CaseStoreError("invalid_rule_config", 400)
+                    unknown_th = set(th_in.keys()) - {"suspicious", "malicious", "max_score"}
+                    if unknown_th:
+                        raise CaseStoreError("invalid_rule_config", 400)
+                    th_target = merged_for_validation["thresholds"]
+                    assert isinstance(th_target, dict)
+                    for k, v in th_in.items():
+                        th_target[k] = v
+
+                if "rules" in payload:
+                    r_in = payload["rules"]
+                    if not isinstance(r_in, dict) or not r_in:
+                        raise CaseStoreError("invalid_rule_config", 400)
+                    r_target = merged_for_validation["rules"]
+                    assert isinstance(r_target, dict)
+                    for rid, r_entry in r_in.items():
+                        if rid not in base_config.rules or not isinstance(r_entry, dict) or not r_entry:
+                            raise CaseStoreError("invalid_rule_config", 400)
+                        unknown_rk = set(r_entry.keys()) - {"points", "enabled"}
+                        if unknown_rk:
+                            raise CaseStoreError("invalid_rule_config", 400)
+                        cur_rule_dict = dict(r_target[rid])  # type: ignore[arg-type]
+                        for rk, rv in r_entry.items():
+                            cur_rule_dict[rk] = rv
+                        r_target[rid] = cur_rule_dict
+
+                # Validate complete candidate configuration
+                new_cfg = build_effective_scoring_config(base_config, merged_for_validation)
+
+                # Store minimal canonical diff relative to base_config
+                compact_rules: dict[str, dict[str, object]] = {}
+                for rid, act_r in sorted(new_cfg.rules.items()):
+                    def_r = base_config.rules[rid]
+                    if act_r.points != def_r.points or act_r.enabled != def_r.enabled:
+                        compact_rules[rid] = {
+                            "points": act_r.points,
+                            "enabled": act_r.enabled,
+                        }
+                compact_overrides: dict[str, object] = {}
+                if (
+                    new_cfg.thresholds.suspicious != base_config.thresholds.suspicious
+                    or new_cfg.thresholds.malicious != base_config.thresholds.malicious
+                ):
+                    compact_overrides["thresholds"] = {
+                        "suspicious": new_cfg.thresholds.suspicious,
+                        "malicious": new_cfg.thresholds.malicious,
+                        "max_score": new_cfg.thresholds.max_score,
+                    }
+                if compact_rules:
+                    compact_overrides["rules"] = compact_rules
+
+                pol_id, pol_hash, pol_snap = serialize_policy_snapshot(
+                    new_cfg, trusted_authserv_ids=trusted_authserv_ids
+                )
+                now_s = _utc_now_str()
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO scoring_policies (policy_id, policy_hash, created_at, snapshot_json)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (pol_id, pol_hash, now_s, json.dumps(pol_snap, ensure_ascii=False)),
+                )
+                cur = conn.execute(
+                    """
+                    INSERT INTO policy_revisions (policy_id, policy_hash, created_at, action_kind, overrides_json)
+                    VALUES (?, ?, ?, 'custom_update', ?)
+                    """,
+                    (
+                        pol_id,
+                        pol_hash,
+                        now_s,
+                        json.dumps(compact_overrides, sort_keys=True, ensure_ascii=False),
+                    ),
+                )
+                new_rev_id = int(cur.lastrowid or 1)
+                self._upsert_setting(conn, "active_policy_revision", str(new_rev_id), now_s)
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                conn.close()
+                raise
+            conn.close()
+
+        return self.get_rules_state(
+            base_config,
+            trusted_authserv_ids=trusted_authserv_ids,
+            rule_labels_ar=rule_labels_ar,
+            category_labels_ar=category_labels_ar,
+        )
+
+    def reset_rules_policy(
+        self,
+        base_config: ScoringConfig,
+        *,
+        trusted_authserv_ids: tuple[str, ...] = (),
+        rule_labels_ar: dict[str, str] | None = None,
+        category_labels_ar: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Reset active scoring rules and thresholds to repository defaults with a versioned audit entry."""
+        pol_id, pol_hash, pol_snap = serialize_policy_snapshot(
+            base_config, trusted_authserv_ids=trusted_authserv_ids
+        )
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                self._ensure_default_revision_locked(conn, base_config, trusted_authserv_ids)
+                now_s = _utc_now_str()
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO scoring_policies (policy_id, policy_hash, created_at, snapshot_json)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (pol_id, pol_hash, now_s, json.dumps(pol_snap, ensure_ascii=False)),
+                )
+                cur = conn.execute(
+                    """
+                    INSERT INTO policy_revisions (policy_id, policy_hash, created_at, action_kind, overrides_json)
+                    VALUES (?, ?, ?, 'reset_defaults', '{}')
+                    """,
+                    (pol_id, pol_hash, now_s),
+                )
+                new_rev_id = int(cur.lastrowid or 1)
+                self._upsert_setting(conn, "active_policy_revision", str(new_rev_id), now_s)
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                conn.close()
+                raise
+            conn.close()
+
+        return self.get_rules_state(
+            base_config,
+            trusted_authserv_ids=trusted_authserv_ids,
+            rule_labels_ar=rule_labels_ar,
+            category_labels_ar=category_labels_ar,
+        )
+
+    def _read_settings_locked(self, conn: sqlite3.Connection) -> dict[str, object]:
+        kv = {
+            str(r["setting_key"]): str(r["setting_value"])
+            for r in conn.execute(
+                "SELECT setting_key, setting_value FROM platform_settings"
+            ).fetchall()
+        }
+        lang = kv.get("language", "en")
+        if lang not in ("en", "ar"):
+            lang = "en"
+        theme = kv.get("theme", "light")
+        if theme not in ("light", "dark"):
+            theme = "light"
+        try:
+            retention_days = int(kv.get("retention_days", "0"))
+            if retention_days < 0 or retention_days > MAX_RETENTION_DAYS:
+                retention_days = 0
+        except ValueError:
+            retention_days = 0
+
+        cases_cnt = int(conn.execute("SELECT COUNT(*) AS n FROM cases").fetchone()["n"])
+        notes_cnt = int(conn.execute("SELECT COUNT(*) AS n FROM case_notes").fetchone()["n"])
+        tags_cnt = int(conn.execute("SELECT COUNT(*) AS n FROM case_tags").fetchone()["n"])
+        distinct_iocs_cnt = int(
+            conn.execute(
+                """
+                SELECT COUNT(*) AS n
+                FROM (SELECT DISTINCT ioc_type, ioc_value_defanged FROM case_iocs)
+                """
+            ).fetchone()["n"]
+        )
+        custom_revs_cnt = int(
+            conn.execute(
+                "SELECT COUNT(*) AS n FROM policy_revisions WHERE action_kind != 'default_seed'"
+            ).fetchone()["n"]
+        )
+
+        return {
+            "language": lang,
+            "theme": theme,
+            "retention_days": retention_days,
+            "last_retention_cutoff_utc": kv.get("last_retention_cutoff_utc", ""),
+            "last_retention_run_utc": kv.get("last_retention_run_utc", ""),
+            "storage": {
+                "db_filename": self.db_path.name,
+                "saved_cases_count": cases_cnt,
+                "notes_count": notes_cnt,
+                "tags_count": tags_cnt,
+                "distinct_iocs_count": distinct_iocs_cnt,
+                "custom_revisions_count": custom_revs_cnt,
+            },
+        }
+
+    def get_settings_state(self) -> dict[str, object]:
+        """Return persisted UI preferences, retention configuration, and storage counts."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                return self._read_settings_locked(conn)
+            finally:
+                conn.close()
+
+    def update_preferences(
+        self,
+        *,
+        language: object = None,
+        theme: object = None,
+        retention_days: object = None,
+    ) -> dict[str, object]:
+        """Validate and persist language ('en'|'ar'), theme ('light'|'dark'), and/or retention_days (0..3650)."""
+        if language is None and theme is None and retention_days is None:
+            raise CaseStoreError("invalid_settings", 400)
+        if language is not None and language not in ("en", "ar"):
+            raise CaseStoreError("invalid_settings", 400)
+        if theme is not None and theme not in ("light", "dark"):
+            raise CaseStoreError("invalid_settings", 400)
+        if retention_days is not None:
+            if (
+                isinstance(retention_days, bool)
+                or not isinstance(retention_days, int)
+                or retention_days < 0
+                or retention_days > MAX_RETENTION_DAYS
+            ):
+                raise CaseStoreError("invalid_retention", 400)
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                now_s = _utc_now_str()
+                if language is not None:
+                    self._upsert_setting(conn, "language", str(language), now_s)
+                if theme is not None:
+                    self._upsert_setting(conn, "theme", str(theme), now_s)
+                if retention_days is not None:
+                    self._upsert_setting(conn, "retention_days", str(retention_days), now_s)
+                conn.execute("COMMIT")
+                return self._read_settings_locked(conn)
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+
+    @staticmethod
+    def _validate_retention_days(retention_days: object) -> int:
+        if (
+            isinstance(retention_days, bool)
+            or not isinstance(retention_days, int)
+            or retention_days < 1
+            or retention_days > MAX_RETENTION_DAYS
+        ):
+            raise CaseStoreError("invalid_retention", 400)
+        return retention_days
+
+    @staticmethod
+    def _partition_by_cutoff(
+        conn: sqlite3.Connection, cutoff_dt: dt.datetime
+    ) -> tuple[list[dict[str, object]], int]:
+        expired: list[dict[str, object]] = []
+        kept = 0
+        for row in conn.execute(
+            "SELECT case_id, created_at, filename, verdict, score FROM cases ORDER BY created_at ASC, rowid ASC"
+        ).fetchall():
+            if _parse_utc_timestamp(str(row["created_at"])) < cutoff_dt:
+                expired.append(
+                    {
+                        "case_id": str(row["case_id"]),
+                        "created_at": str(row["created_at"]),
+                        "filename": str(row["filename"]),
+                        "verdict": str(row["verdict"]),
+                        "score": int(row["score"]),
+                    }
+                )
+            else:
+                kept += 1
+        return expired, kept
+
+    def preview_retention(
+        self,
+        retention_days: object,
+        *,
+        reference_utc: dt.datetime | None = None,
+    ) -> dict[str, object]:
+        """Read-only preview of `apply_retention` using the same UTC cutoff rule (no mutation)."""
+        days = self._validate_retention_days(retention_days)
+        ref_dt = (reference_utc or dt.datetime.now(dt.UTC)).astimezone(dt.UTC).replace(microsecond=0)
+        cutoff_dt = ref_dt - dt.timedelta(days=days)
+        with self._lock:
+            conn = self._connect()
+            try:
+                expired, kept = self._partition_by_cutoff(conn, cutoff_dt)
+                ids = [str(e["case_id"]) for e in expired]
+                notes_n = tags_n = 0
+                for cid in ids:
+                    notes_n += int(conn.execute("SELECT COUNT(*) AS n FROM case_notes WHERE case_id = ?", (cid,)).fetchone()["n"])
+                    tags_n += int(conn.execute("SELECT COUNT(*) AS n FROM case_tags WHERE case_id = ?", (cid,)).fetchone()["n"])
+            finally:
+                conn.close()
+        return {
+            "retention_days": days,
+            "timestamp_field": "created_at",
+            "reference_utc": _utc_now_str(ref_dt),
+            "cutoff_utc": _utc_now_str(cutoff_dt),
+            "cases_to_remove": len(expired),
+            "notes_to_remove": notes_n,
+            "tags_to_remove": tags_n,
+            "cases_to_keep": kept,
+            "expired_cases": expired[:50],
+        }
+
+    def apply_retention(
+        self,
+        retention_days: object,
+        *,
+        reference_utc: dt.datetime | None = None,
+    ) -> dict[str, object]:
+        """Delete saved cases with `created_at < (reference_utc - timedelta(days=retention_days))` in UTC.
+
+        Boundary rule:
+        - `case_created_utc < cutoff_utc`  -> REMOVED (cascading tags, notes, and case_iocs)
+        - `case_created_utc >= cutoff_utc` -> PRESERVED
+        """
+        retention_days = self._validate_retention_days(retention_days)
+
+        ref_dt = (reference_utc or dt.datetime.now(dt.UTC)).astimezone(dt.UTC).replace(microsecond=0)
+        cutoff_dt = ref_dt - dt.timedelta(days=retention_days)
+        cutoff_s = _utc_now_str(cutoff_dt)
+        ref_s = _utc_now_str(ref_dt)
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                expired_rows, surviving_count = self._partition_by_cutoff(conn, cutoff_dt)
+                expired_ids = [str(e["case_id"]) for e in expired_rows]
+
+                for cid in expired_ids:
+                    conn.execute("DELETE FROM case_tags WHERE case_id = ?", (cid,))
+                    conn.execute("DELETE FROM case_notes WHERE case_id = ?", (cid,))
+                    conn.execute("DELETE FROM case_iocs WHERE case_id = ?", (cid,))
+                    conn.execute("DELETE FROM cases WHERE case_id = ?", (cid,))
+
+                self._upsert_setting(conn, "retention_days", str(retention_days), ref_s)
+                self._upsert_setting(conn, "last_retention_cutoff_utc", cutoff_s, ref_s)
+                self._upsert_setting(conn, "last_retention_run_utc", ref_s, ref_s)
+                conn.execute("COMMIT")
+                settings = self._read_settings_locked(conn)
+                return {
+                    "removed_cases": len(expired_ids),
+                    "removed_case_ids": expired_ids,
+                    "surviving_cases": surviving_count,
+                    "retention_days": retention_days,
+                    "timestamp_field": "created_at",
+                    "cutoff_utc": cutoff_s,
+                    "reference_utc": ref_s,
+                    "settings": settings,
+                }
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()
+
+    def delete_stored_data(
+        self,
+        *,
+        confirm_token: object,
+        reset_rules: bool = False,
+        base_config: ScoringConfig | None = None,
+        trusted_authserv_ids: tuple[str, ...] = (),
+    ) -> dict[str, object]:
+        """Permanently delete all stored cases, notes, tags, and IOCs after explicit 'DELETE' confirmation."""
+        if confirm_token != "DELETE":
+            raise CaseStoreError("delete_confirmation_required", 400)
+        if not isinstance(reset_rules, bool):
+            raise CaseStoreError("invalid_settings", 400)
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                before = self._read_settings_locked(conn)["storage"]
+                assert isinstance(before, dict)
+                deleted_cases = int(before["saved_cases_count"])
+                deleted_notes = int(before["notes_count"])
+                deleted_tags = int(before["tags_count"])
+                deleted_iocs = int(before["distinct_iocs_count"])
+
+                conn.execute("DELETE FROM case_tags")
+                conn.execute("DELETE FROM case_notes")
+                conn.execute("DELETE FROM case_iocs")
+                conn.execute("DELETE FROM cases")
+
+                if reset_rules and base_config is not None:
+                    conn.execute("DELETE FROM policy_revisions")
+                    conn.execute("DELETE FROM scoring_policies")
+                    conn.execute(
+                        "DELETE FROM platform_settings WHERE setting_key = 'active_policy_revision'"
+                    )
+                    self._ensure_default_revision_locked(conn, base_config, trusted_authserv_ids)
+                else:
+                    conn.execute(
+                        """
+                        DELETE FROM scoring_policies
+                        WHERE policy_id NOT IN (SELECT DISTINCT policy_id FROM policy_revisions)
+                        """
+                    )
+
+                conn.execute("COMMIT")
+                settings = self._read_settings_locked(conn)
+                return {
+                    "deleted_cases": deleted_cases,
+                    "deleted_notes": deleted_notes,
+                    "deleted_tags": deleted_tags,
+                    "deleted_distinct_iocs": deleted_iocs,
+                    "rules_reset": bool(reset_rules and base_config is not None),
+                    "settings": settings,
+                }
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
+            finally:
+                conn.close()

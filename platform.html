@@ -41,8 +41,9 @@ html[data-theme="dark"] {
   .control-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--space-2)}
   .upload-box,.sample-box,.batch-panel,section.report-card,.empty-state-box,.session-switcher,.cases-filter-card,.case-list-card,.kpi-card{background:var(--surface);border:1px solid var(--line);padding:var(--space-3);border-radius:10px;min-width:0}
   .upload-box .actions{margin:1rem 0}.sample-box .actions{display:grid}
-  button,select,.picker,a.export-btn,input[type="text"],input[type="search"]{min-height:44px}
-  input[type="text"],input[type="search"],textarea{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+  button,select,.picker,a.export-btn,input[type="text"],input[type="search"],input[type="number"]{min-height:44px}
+  input[type="text"],input[type="search"],input[type="number"],textarea{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+  input[type="number"].weight-input{max-width:110px}
   textarea{min-height:86px;resize:vertical}
   button,a.export-btn.primary-export-btn{background:var(--accent);color:var(--on-accent)}button:hover:not(:disabled),a.export-btn.primary-export-btn:hover{filter:brightness(.92);background:var(--accent);color:var(--on-accent)}
   a.export-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 15px;border-radius:8px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
@@ -164,7 +165,20 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 .related-cases-wrap{display:flex;flex-wrap:wrap;gap:6px}
 .reports-select-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:end}
 .reports-meta-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;font-size:13px}
-@media screen and (max-width:1050px){.cases-filter-grid,.case-workspace-grid,.kpi-grid,.trend-meta-box,.dashboard-lower-grid,.iocs-filter-grid,.reports-select-row{grid-template-columns:1fr}}
+.rules-summary-grid,.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin-bottom:var(--space-2)}
+.rules-summary-grid>div,.settings-grid>section,.settings-thresholds-grid>div{min-width:0}
+.settings-thresholds-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 14px}
+.toggle-label{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600}
+.toggle-label input[type="checkbox"]{width:20px;height:20px;accent-color:var(--accent);cursor:pointer;flex:none}
+.confirm-panel{margin-top:14px;padding:14px 16px;border-radius:10px;border:2px solid #b92c28;background:var(--canvas)}
+.confirm-panel.retention-confirm{border-color:var(--gauge-suspicious)}
+.confirm-list{margin:8px 0;padding-inline-start:20px;font-size:14px}
+.confirm-list li{margin:4px 0}
+.table-scroll{overflow-x:auto;max-width:100%}
+#rules-table-wrap table{min-width:620px}
+button.danger-btn{background:#b92c28;color:#ffffff;border:1px solid #911d1a}
+button.danger-btn:hover:not(:disabled){background:#99211d;color:#ffffff}
+@media screen and (max-width:1050px){.cases-filter-grid,.case-workspace-grid,.kpi-grid,.trend-meta-box,.dashboard-lower-grid,.iocs-filter-grid,.reports-select-row,.rules-summary-grid,.settings-grid,.settings-thresholds-grid{grid-template-columns:1fr}}
 @media screen and (max-width:740px){.case-card-top{flex-direction:column;align-items:stretch}.kpi-card{padding:14px}}
 [hidden]{display:none!important}
 @media print{body:not([data-route="reports"]) #result-view{display:block!important}body[data-route="reports"] #reports-view{display:block!important}}</style>
@@ -179,8 +193,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 <a id="cases-link" href="#cases"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v12H3z"/></svg><span data-en="Cases" data-ar="القضايا"></span></a>
 <a id="iocs-link" href="#iocs"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0"/></svg><span data-en="IOCs" data-ar="المؤشرات"></span></a>
 <a id="reports-link" href="#reports"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8 M8 17h6"/></svg><span data-en="Reports" data-ar="التقارير"></span></a>
-<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6 M13 6h8 M3 16h12 M19 16h2 M10 3v6 M16 13v6"/></svg><span data-en="Rules" data-ar="القواعد"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button>
-<button type="button" disabled><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span data-en="Settings" data-ar="الإعدادات"></span><span class="soon" data-en="Soon" data-ar="قريبًا"></span></button></nav>
+<a id="rules-link" href="#rules"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 6h6 M13 6h8 M3 16h12 M19 16h2 M10 3v6 M16 13v6"/></svg><span data-en="Rules" data-ar="القواعد"></span></a>
+<a id="settings-link" href="#settings"><svg class="icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span data-en="Settings" data-ar="الإعدادات"></span></a></nav>
   </aside>
   <div class="workspace">
   <header class="no-print">
@@ -446,6 +460,131 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 
       <div id="reports-preview" tabindex="-1"></div>
     </section>
+
+    <section id="rules-view" aria-labelledby="rules-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="rules-title" tabindex="-1"></h1>
+        <p id="rules-intro"></p>
+      </div>
+
+      <p id="rules-feedback" class="status-msg no-print" role="status" aria-live="polite"></p>
+
+      <section id="rules-summary-card" class="report-card no-print">
+        <div class="batch-head">
+          <h2 id="rules-policy-heading"></h2>
+          <div id="rules-policy-badges" class="batch-item-meta"></div>
+        </div>
+        <p><small id="rules-version-note"></small></p>
+        <div class="settings-thresholds-grid">
+          <div>
+            <label id="rules-thresh-susp-label" class="field-label" for="rules-thresh-susp"></label>
+            <input id="rules-thresh-susp" type="number" min="1" max="98" step="1">
+          </div>
+          <div>
+            <label id="rules-thresh-mal-label" class="field-label" for="rules-thresh-mal"></label>
+            <input id="rules-thresh-mal" type="number" min="2" max="100" step="1">
+          </div>
+        </div>
+        <div class="actions">
+          <button id="rules-save-btn" type="button"></button>
+          <button id="rules-reset-btn" type="button" class="secondary-btn"></button>
+        </div>
+      </section>
+
+      <section id="rules-table-card" class="report-card no-print">
+        <h2 id="rules-table-heading"></h2>
+        <div id="rules-table-wrap" class="table-scroll"></div>
+      </section>
+
+      <section id="rules-revisions-card" class="report-card no-print">
+        <h2 id="rules-revisions-heading"></h2>
+        <div id="rules-revisions-wrap" class="table-scroll"></div>
+      </section>
+    </section>
+
+    <section id="settings-view" aria-labelledby="settings-title" hidden>
+      <div class="hero-intro no-print">
+        <h1 id="settings-title" tabindex="-1"></h1>
+        <p id="settings-intro"></p>
+      </div>
+
+      <p id="settings-feedback" class="status-msg no-print" role="status" aria-live="polite"></p>
+
+      <div class="settings-grid no-print">
+        <section id="settings-prefs-card" class="report-card">
+          <h2 id="settings-prefs-heading"></h2>
+          <p><small id="settings-prefs-note"></small></p>
+          <div style="margin-bottom:12px">
+            <label id="settings-lang-label" class="field-label" for="settings-lang-select"></label>
+            <select id="settings-lang-select">
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+            </select>
+          </div>
+          <div style="margin-bottom:14px">
+            <label id="settings-theme-label" class="field-label" for="settings-theme-select"></label>
+            <select id="settings-theme-select"></select>
+          </div>
+          <div class="actions">
+            <button id="settings-prefs-save-btn" type="button"></button>
+          </div>
+        </section>
+
+        <section id="settings-storage-card" class="report-card">
+          <h2 id="settings-storage-heading"></h2>
+          <div id="settings-storage-wrap"></div>
+        </section>
+      </div>
+
+      <section id="settings-retention-card" class="report-card no-print">
+        <h2 id="settings-retention-heading"></h2>
+        <div id="settings-retention-doc" class="callout callout-offline"></div>
+        <div class="inline-form" style="margin-top:12px">
+          <div style="flex:1 1 220px;min-width:0">
+            <label id="settings-retention-label" class="field-label" for="settings-retention-days"></label>
+            <input id="settings-retention-days" type="number" min="0" max="3650" step="1">
+          </div>
+          <button id="settings-retention-save-btn" type="button" class="secondary-btn"></button>
+          <button id="settings-retention-preview-btn" type="button"></button>
+        </div>
+        <div id="settings-retention-confirm-box" class="confirm-panel retention-confirm" hidden>
+          <h3 id="settings-retention-confirm-heading" style="margin-top:0"></h3>
+          <ul id="settings-retention-confirm-list" class="confirm-list"></ul>
+          <div class="actions" style="margin-top:10px">
+            <button id="settings-retention-confirm-btn" type="button"></button>
+            <button id="settings-retention-cancel-btn" type="button" class="secondary-btn"></button>
+          </div>
+        </div>
+      </section>
+
+      <section id="settings-delete-card" class="report-card no-print">
+        <h2 id="settings-delete-heading"></h2>
+        <p id="settings-delete-desc"></p>
+        <div class="actions">
+          <button id="settings-delete-open-btn" type="button" class="danger-btn"></button>
+        </div>
+
+        <div id="settings-delete-confirm-box" class="confirm-panel" hidden>
+          <h3 id="settings-delete-confirm-heading" style="margin-top:0"></h3>
+          <p><strong id="settings-delete-remove-title"></strong></p>
+          <ul id="settings-delete-remove-list" class="confirm-list"></ul>
+          <p><strong id="settings-delete-keep-title"></strong></p>
+          <ul id="settings-delete-keep-list" class="confirm-list"></ul>
+          <label class="toggle-label" style="margin:8px 0">
+            <input id="settings-delete-reset-rules" type="checkbox">
+            <span id="settings-delete-reset-rules-label"></span>
+          </label>
+          <div style="margin:10px 0">
+            <label id="settings-delete-confirm-label" class="field-label" for="settings-delete-confirm-input"></label>
+            <input id="settings-delete-confirm-input" type="text" autocomplete="off">
+          </div>
+          <div class="actions">
+            <button id="settings-delete-confirm-btn" type="button" class="danger-btn"></button>
+            <button id="settings-delete-cancel-btn" type="button" class="secondary-btn"></button>
+          </div>
+        </div>
+      </section>
+    </section>
   </main></div>
 
   <script>
@@ -455,6 +594,7 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
     const SVG_NS = "http://www.w3.org/2000/svg";
     const SAMPLES = /*SAMPLES_JSON*/;
     const CSRF_TOKEN = /*CSRF_TOKEN*/;
+    const INITIAL_SETTINGS = /*INITIAL_SETTINGS_JSON*/;
 
     const VERDICT_ICON_PATHS = {
       CLEAN: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 11v6 M12 7v.1",
@@ -624,6 +764,93 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           metaAnalyzedAt: "Original Analysis Time:",
           metaPolicy: "Policy Snapshot:"
         },
+        rulesPage: {
+          title: "Scoring Rules & Policy Revisions",
+          intro: "Inspect default rule weights, adjust points or enable/disable rules for future analyses, and version every saved change without altering previously saved cases.",
+          policyHeading: "Active Scoring Policy",
+          revisionBadge: rev => `Revision #${rev}`,
+          defaultBadge: "Baseline Default",
+          modifiedBadge: n => `${n} modified rule(s)`,
+          versionNote: "Changes saved here apply strictly to subsequent analyses and create a new policy snapshot revision (POL-...). Existing saved cases and their JSON/A4 exports keep the exact score and policy snapshot captured when analyzed.",
+          threshSuspLabel: "Suspicious Threshold (min score, default 25)",
+          threshMalLabel: "Malicious Threshold (min score, default 60)",
+          saveBtn: "Save Policy Revision",
+          resetBtn: "Reset to Defaults",
+          tableHeading: "Scoring Rules (Default vs. Active)",
+          colRule: "Rule & ID",
+          colCategory: "Category",
+          colDefault: "Default Weight",
+          colActiveWeight: "Active Weight (0–100)",
+          colStatus: "Status",
+          weightAria: rid => `Active weight for ${rid}`,
+          enableAria: rid => `Enable rule ${rid}`,
+          enabledText: "Enabled",
+          disabledText: "Disabled",
+          defaultDisabled: "Default: disabled",
+          forceMalBadge: v => `Forces ${v}`,
+          revisionsHeading: "Policy Revision History",
+          colRevNum: "Revision",
+          colRevPolicy: "Policy ID",
+          colRevAction: "Action",
+          colRevTime: "Created At (UTC)",
+          actionKinds: {
+            default_seed: "Baseline seed",
+            custom_update: "Custom rule update",
+            reset_defaults: "Reset to defaults"
+          },
+          savedFeedback: (rev, pid) => `Saved policy revision #${rev} (${pid}) for future analyses.`,
+          resetFeedback: (rev, pid) => `Reset scoring rules to repository defaults as revision #${rev} (${pid}).`
+        },
+        settingsPage: {
+          title: "Workspace Settings & Storage",
+          intro: "Manage persisted language and theme preferences, UTC-based case retention, and confirmed local database cleanup. Zero external network requests are ever made.",
+          prefsHeading: "Workspace Preferences",
+          prefsNote: "Saved to the local SQLite database so your language and theme persist across server restarts.",
+          langLabel: "Interface Language",
+          themeLabel: "Color Theme",
+          themeLight: "Light mode",
+          themeDark: "Dark mode",
+          prefsSaveBtn: "Save Preferences",
+          prefsSavedFeedback: "Workspace language and theme preferences saved locally.",
+          storageHeading: "Local SQLite Storage Summary",
+          storageFileLabel: "Database file:",
+          storageCasesLabel: "Saved cases:",
+          storageNotesLabel: "Analyst notes:",
+          storageTagsLabel: "Case tags:",
+          storageIocsLabel: "Distinct indexed IOCs:",
+          storageCustomPolsLabel: "Custom rule revisions:",
+          storageRawNotice: "Raw email uploads and attachment payloads are never stored in SQLite.",
+          retentionHeading: "Case Retention Window (UTC Cutoff)",
+          retentionDocTitle: "How Retention Works: ",
+          retentionDocBody: "Retention evaluates each saved case's 'created_at' UTC timestamp (when the case was saved). Applying retention N days permanently deletes cases with created_at strictly older than (current UTC time - N days), along with their tags, notes, and IOC index links. Cases saved at or after cutoff_utc, UI preferences, and scoring policy revisions remain preserved.",
+          retentionLabel: "Retention window in days (0 = keep indefinitely, 1–3650 = prune)",
+          retentionSaveBtn: "Save Window",
+          retentionSavedFeedback: d => d === 0 ? "Saved retention window: 0 days (automatic pruning disabled)." : `Saved retention window: ${d} day(s).`,
+          retentionPreviewBtn: "Preview & Apply Retention",
+          retentionConfirmHeading: "Confirm Retention Pruning (UTC Cutoff)",
+          retentionItemField: "Timestamp Evaluated: created_at (UTC when case was saved)",
+          retentionItemCutoff: (days, cutoff) => `UTC Cutoff (${days} day(s)): ${cutoff} (cases with created_at < cutoff will be removed)`,
+          retentionItemRemove: (cases, notes, tags) => `Records to Remove: ${cases} saved case(s), ${notes} note(s), ${tags} tag(s) (and their indexed IOC links)`,
+          retentionItemKeep: kept => `Records Preserved: ${kept} surviving case(s), UI preferences, and all scoring policy revisions`,
+          retentionConfirmBtn: "Confirm Retention Prune",
+          retentionCancelBtn: "Cancel",
+          retentionAppliedFeedback: (removed, cutoff, kept) => `Retention applied (UTC cutoff ${cutoff}): removed ${removed} case(s); ${kept} case(s) preserved.`,
+          deleteHeading: "Delete All Stored Case Data",
+          deleteDesc: "Permanently remove saved cases, analyst notes, tags, and IOC inventory links from the local SQLite database.",
+          deleteOpenBtn: "Delete All Stored Data…",
+          deleteConfirmHeading: "Confirm Permanent Local Data Deletion",
+          deleteRemoveTitle: "The following records will be permanently removed:",
+          deleteRemoveCases: (c, n, t, i) => `All ${c} saved case(s), ${n} analyst note(s), ${t} tag(s), and ${i} distinct indexed IOC entries.`,
+          deleteKeepTitle: "The following configuration remains preserved:",
+          deleteKeepPrefs: "Workspace language, theme, and retention settings.",
+          deleteKeepPolicies: revCnt => `All scoring policy snapshots and ${revCnt} custom rule revision(s) (unless reset box below is checked).`,
+          deleteResetRulesLabel: "Also reset custom scoring rules to repository defaults",
+          deleteConfirmLabel: "Type DELETE to permanently confirm:",
+          deleteConfirmPlaceholder: "DELETE",
+          deleteConfirmBtn: "Confirm Permanent Deletion",
+          deleteCancelBtn: "Cancel",
+          deleteSuccessFeedback: (c, n, t) => `Deleted ${c} saved case(s), ${n} note(s), and ${t} tag(s). Dashboard, Cases, IOCs, and Reports are now empty.`
+        },
         errors: {
           choose_first: "Select at least one .eml or .pdf file before clicking Analyze.",
           empty_file: "The selected file is empty (0 bytes or whitespace only). Choose a non-empty .eml or .pdf file.",
@@ -642,6 +869,10 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           invalid_note: "Invalid note. Enter a non-empty note up to 4,000 characters.",
           invalid_ioc_type: "Invalid IOC type filter. Allowed values are url, domain, ip, or sha256.",
           invalid_export_format: "Invalid export format. Allowed values are csv or json.",
+          invalid_rule_config: "Invalid scoring rule or threshold configuration. Weights must be integers 0–100 and 0 < Suspicious < Malicious <= 100.",
+          invalid_settings: "Invalid workspace preference value. Choose English/Arabic and Light/Dark.",
+          invalid_retention: "Invalid retention window. Enter an integer number of days (1–3650 to prune, or 0 to disable pruning).",
+          delete_confirmation_required: "Type DELETE in the confirmation box to permanently remove stored case data.",
           server_error: "Unable to complete local operation. Verify the local server is running on 127.0.0.1."
         },
         report: {
@@ -920,6 +1151,93 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           metaAnalyzedAt: "وقت التحليل الأصلي:",
           metaPolicy: "لقطة السياسة:"
         },
+        rulesPage: {
+          title: "قواعد التقييم وإصدارات السياسة",
+          intro: "اعرض أوزان القواعد الافتراضية وعدّل النقاط أو فعّل/عطّل القواعد للتحليلات المستقبلية مع ترقيم كل إصدار سياسة دون تعديل القضايا المحفوظة مسبقًا.",
+          policyHeading: "سياسة التقييم النشطة حاليًا",
+          revisionBadge: rev => `الإصدار #${rev}`,
+          defaultBadge: "الوضع الافتراضي الأساسي",
+          modifiedBadge: n => `${n} قاعدة معدّلة`,
+          versionNote: "تسري التعديلات المحفوظة هنا على التحليلات الجديدة فقط وتنشئ إصدار سياسة جديدًا (POL-...). القضايا المحفوظة مسبقًا وتقارير JSON وA4 المصدرة منها تحتفظ بالدرجة ولقطة السياسة الأصليتين وقت التحليل.",
+          threshSuspLabel: "عتبة الاشتباه (الحد الأدنى للدرجة، الافتراضي 25)",
+          threshMalLabel: "عتبة الخبيث (الحد الأدنى للدرجة، الافتراضي 60)",
+          saveBtn: "حفظ إصدار السياسة",
+          resetBtn: "إعادة ضبط للافتراضي",
+          tableHeading: "قواعد التقييم (الافتراضي مقابل النشط)",
+          colRule: "القاعدة والمعرّف",
+          colCategory: "الفئة",
+          colDefault: "الوزن الافتراضي",
+          colActiveWeight: "الوزن النشط (0–100)",
+          colStatus: "الحالة",
+          weightAria: rid => `الوزن النشط للقاعدة ${rid}`,
+          enableAria: rid => `تفعيل القاعدة ${rid}`,
+          enabledText: "مفعّلة",
+          disabledText: "معطّلة",
+          defaultDisabled: "افتراضيًا: معطّلة",
+          forceMalBadge: v => `تفرض ${v}`,
+          revisionsHeading: "سجل إصدارات السياسة",
+          colRevNum: "الإصدار",
+          colRevPolicy: "معرّف السياسة",
+          colRevAction: "الإجراء",
+          colRevTime: "وقت الإنشاء (UTC)",
+          actionKinds: {
+            default_seed: "التأسيس الافتراضي",
+            custom_update: "تحديث مخصص للقواعد",
+            reset_defaults: "إعادة ضبط للافتراضي"
+          },
+          savedFeedback: (rev, pid) => `تم حفظ إصدار السياسة رقم #${rev} (${pid}) للتحليلات المستقبلية.`,
+          resetFeedback: (rev, pid) => `تمت إعادة ضبط القواعد للافتراضي كإصدار رقم #${rev} (${pid}).`
+        },
+        settingsPage: {
+          title: "إعدادات مساحة العمل والتخزين",
+          intro: "أدِر تفضيلات اللغة والسمة المحفوظة وسياسة الاحتفاظ المستندة إلى التوقيت العالمي UTC والتنظيف المؤكد لقاعدة البيانات المحلية دون أي طلبات خارجية.",
+          prefsHeading: "تفضيلات مساحة العمل",
+          prefsNote: "تُحفظ في قاعدة بيانات SQLite المحلية لتبقى اللغة والسمة محفوظتين بعد إعادة تشغيل الخادم.",
+          langLabel: "لغة الواجهة",
+          themeLabel: "سمة الألوان",
+          themeLight: "الوضع الفاتح",
+          themeDark: "الوضع الداكن",
+          prefsSaveBtn: "حفظ التفضيلات",
+          prefsSavedFeedback: "تم حفظ تفضيلات اللغة والسمة محليًا.",
+          storageHeading: "ملخص تخزين SQLite المحلي",
+          storageFileLabel: "ملف قاعدة البيانات:",
+          storageCasesLabel: "القضايا المحفوظة:",
+          storageNotesLabel: "ملاحظات المحلّل:",
+          storageTagsLabel: "وسوم القضايا:",
+          storageIocsLabel: "المؤشرات الفريدة المفهرسة:",
+          storageCustomPolsLabel: "إصدارات القواعد المخصصة:",
+          storageRawNotice: "لا تُخزّن ملفات البريد الخام أو بايتات المرفقات داخل SQLite أبدًا.",
+          retentionHeading: "فترة الاحتفاظ بالقضايا (حدّ القطع UTC)",
+          retentionDocTitle: "آلية عمل الاحتفاظ الزمني: ",
+          retentionDocBody: "يفحص الاحتفاظ الطابع الزمني UTC لحفظ القضية (created_at). عند تطبيق احتفاظ N يومًا، تُحذف نهائيًا القضايا التي يسبق created_at حدّ القطع (الوقت الحالي UTC - N أيام) مع وسومها وملاحظاتها وروابط مؤشراتها. القضايا المحفوظة عند حدّ القطع أو بعده (created_at >= cutoff_utc)، والتفضيلات، وإصدارات سياسات التقييم تبقى محفوظة.",
+          retentionLabel: "فترة الاحتفاظ بالأيام (0 = دون حذف تلقائي، 1–3650 = تطبيق الحذف)",
+          retentionSaveBtn: "حفظ الفترة",
+          retentionSavedFeedback: d => d === 0 ? "تم حفظ فترة الاحتفاظ: 0 يوم (التنظيف التلقائي معطّل)." : `تم حفظ فترة الاحتفاظ: ${d} يومًا.`,
+          retentionPreviewBtn: "معاينة وتطبيق الاحتفاظ",
+          retentionConfirmHeading: "تأكيد تطبيق الاحتفاظ الزمني (حدّ القطع UTC)",
+          retentionItemField: "الطابع الزمني المُقيّم: created_at (وقت حفظ القضية بتوقيت UTC)",
+          retentionItemCutoff: (days, cutoff) => `حدّ القطع UTC (${days} يوم): ${cutoff} (تُحذف القضايا التي created_at < حدّ القطع)`,
+          retentionItemRemove: (cases, notes, tags) => `السجلات التي ستُحذف: ${cases} قضية، ${notes} ملاحظة، ${tags} وسم (مع روابط مؤشراتها)`,
+          retentionItemKeep: kept => `السجلات التي ستبقى محفوظة: ${kept} قضية باقية، تفضيلات الواجهة، وكل إصدارات القواعد`,
+          retentionConfirmBtn: "تأكيد تنفيذ الاحتفاظ",
+          retentionCancelBtn: "إلغاء",
+          retentionAppliedFeedback: (removed, cutoff, kept) => `تم تطبيق الاحتفاظ (حدّ القطع UTC: ${cutoff}): حُذف ${removed} قضية وبقي ${kept} قضية.`,
+          deleteHeading: "حذف جميع بيانات القضايا المحفوظة",
+          deleteDesc: "احذف نهائيًا القضايا المحفوظة وملاحظات المحلّل والوسوم وروابط المؤشرات من قاعدة بيانات SQLite المحلية.",
+          deleteOpenBtn: "حذف جميع البيانات المحفوظة…",
+          deleteConfirmHeading: "تأكيد الحذف النهائي للبيانات المحلية",
+          deleteRemoveTitle: "السجلات التي سيتم حذفها نهائيًا:",
+          deleteRemoveCases: (c, n, t, i) => `جميع القضايا (${c})، وملاحظات المحلّل (${n})، والوسوم (${t})، والمؤشرات المفهرسة (${i}).`,
+          deleteKeepTitle: "الإعدادات التي ستبقى محفوظة:",
+          deleteKeepPrefs: "تفضيلات اللغة والسمة وفترة الاحتفاظ.",
+          deleteKeepPolicies: revCnt => `جميع لقطات سياسات التقييم وإصدارات القواعد المخصصة (${revCnt}) ما لم تحدد خيار إعادة الضبط أدناه.`,
+          deleteResetRulesLabel: "إعادة ضبط قواعد التقييم المخصصة إلى الوضع الافتراضي أيضًا",
+          deleteConfirmLabel: "اكتب DELETE لتأكيد الحذف النهائي:",
+          deleteConfirmPlaceholder: "DELETE",
+          deleteConfirmBtn: "تأكيد الحذف النهائي",
+          deleteCancelBtn: "إلغاء",
+          deleteSuccessFeedback: (c, n, t) => `تم حذف ${c} قضية و${n} ملاحظة و${t} وسم. أصبحت اللوحة والقضايا والمؤشرات والتقارير فارغة الآن.`
+        },
         errors: {
           choose_first: "اختر ملف ‎.eml‎ أو ‎.pdf‎ واحدًا على الأقل قبل النقر على زر التحليل.",
           empty_file: "الملف المحدد فارغ (0 بايت أو مسافات فقط). يرجى اختيار ملف صالح بصيغة ‎.eml‎ أو ‎.pdf‎.",
@@ -938,6 +1256,10 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
           invalid_note: "الملاحظة غير صالحة. أدخل ملاحظة غير فارغة لا تتجاوز 4000 حرف.",
           invalid_ioc_type: "نوع المؤشر غير صالح. القيم المسموح بها: url أو domain أو ip أو sha256.",
           invalid_export_format: "تنسيق التصدير غير صالح. القيم المسموح بها: csv أو json.",
+          invalid_rule_config: "إعدادات القواعد أو الحدود غير صالحة. يجب أن تكون الأوزان أعدادًا صحيحة 0–100 وأن تحقق 0 < الاشتباه < الخبيث <= 100.",
+          invalid_settings: "قيمة تفضيلات مساحة العمل غير صالحة.",
+          invalid_retention: "فترة الاحتفاظ غير صالحة. أدخل عدد أيام صحيحًا (1–3650 للحذف أو 0 للتعطيل).",
+          delete_confirmation_required: "اكتب DELETE في مربع التأكيد قبل تنفيذ الحذف النهائي.",
           server_error: "تعذّر إكمال العملية المحلية. تحقق من عمل الخادم المحلي على العنوان 127.0.0.1."
         },
         report: {
@@ -1103,7 +1425,30 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       reportsCases: [],
       reportsSelectedCaseId: "",
       reportsSelectedDetail: null,
-      reportsErrorMsg: null
+      reportsErrorMsg: null,
+      rulesData: null,
+      rulesFeedbackKind: null,
+      rulesFeedbackText: null,
+      settingsData: {
+        language: (INITIAL_SETTINGS && INITIAL_SETTINGS.language) || "en",
+        theme: (INITIAL_SETTINGS && INITIAL_SETTINGS.theme) || "light",
+        retention_days: Number((INITIAL_SETTINGS && INITIAL_SETTINGS.retention_days) || 0),
+        last_retention_cutoff_utc: "",
+        last_retention_run_utc: "",
+        storage: {
+          db_filename: "platform_cases.sqlite3",
+          saved_cases_count: 0,
+          notes_count: 0,
+          tags_count: 0,
+          distinct_iocs_count: 0,
+          custom_revisions_count: 0
+        }
+      },
+      settingsFeedbackKind: null,
+      settingsFeedbackText: null,
+      retentionPreviewData: null,
+      showRetentionConfirm: false,
+      showDeleteConfirm: false
     };
 
     function currentLang() {
@@ -2270,6 +2615,497 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       }
     }
 
+    function setRulesFeedback(kind, enText, arText) {
+      state.rulesFeedbackKind = kind;
+      state.rulesFeedbackText = enText ? { en: enText, ar: arText || enText } : null;
+      renderRulesFeedback();
+    }
+
+    function renderRulesFeedback() {
+      const l = currentLang();
+      const el = $("rules-feedback");
+      el.className = "status-msg no-print";
+      el.replaceChildren();
+      if (!state.rulesFeedbackText || !state.rulesFeedbackKind) return;
+      el.classList.add(state.rulesFeedbackKind === "error" ? "status-error" : "status-progress");
+      el.textContent = state.rulesFeedbackText[l] || state.rulesFeedbackText.en;
+    }
+
+    async function loadRulesPage() {
+      const l = currentLang();
+      const t = I18N[l];
+      try {
+        const resp = await fetch(`/rules?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.server_error;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.server_error;
+          setRulesFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.rulesData = payload;
+        renderRulesView();
+      } catch (_err) {
+        setRulesFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    function renderRulesView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const rp = t.rulesPage;
+
+      $("rules-title").textContent = rp.title;
+      $("rules-intro").textContent = rp.intro;
+      $("rules-policy-heading").textContent = rp.policyHeading;
+      $("rules-version-note").textContent = rp.versionNote;
+      $("rules-thresh-susp-label").textContent = rp.threshSuspLabel;
+      $("rules-thresh-mal-label").textContent = rp.threshMalLabel;
+      $("rules-save-btn").textContent = rp.saveBtn;
+      $("rules-reset-btn").textContent = rp.resetBtn;
+      $("rules-table-heading").textContent = rp.tableHeading;
+      $("rules-revisions-heading").textContent = rp.revisionsHeading;
+      renderRulesFeedback();
+
+      const rd = state.rulesData;
+      const badges = $("rules-policy-badges");
+      badges.replaceChildren();
+      const tableWrap = $("rules-table-wrap");
+      tableWrap.replaceChildren();
+      const revWrap = $("rules-revisions-wrap");
+      revWrap.replaceChildren();
+      if (!rd) return;
+
+      badges.append(
+        codeLtr(rd.active_policy_id || ""),
+        dom("span", "badge-status badge-neutral", rp.revisionBadge(rd.active_revision || 1)),
+        rd.is_default
+          ? dom("span", "badge-status badge-verified", rp.defaultBadge)
+          : dom("span", "badge-status badge-unverified", rp.modifiedBadge(rd.modified_rules_count || 0))
+      );
+
+      const thActive = (rd.thresholds && rd.thresholds.active) || { suspicious: 25, malicious: 60 };
+      $("rules-thresh-susp").value = String(thActive.suspicious ?? 25);
+      $("rules-thresh-mal").value = String(thActive.malicious ?? 60);
+
+      const rows = (Array.isArray(rd.rules) ? rd.rules : []).map(rule => {
+        const nameWrap = document.createDocumentFragment();
+        const titleDiv = dom("div");
+        titleDiv.appendChild(dom("strong", "", l === "ar" ? (rule.name_ar || rule.name_en) : rule.name_en));
+        const subDiv = dom("div", "rule-id");
+        subDiv.appendChild(codeLtr(rule.rule_id));
+        if (rule.force_verdict) {
+          subDiv.append(document.createTextNode(" "), dom("span", "badge-status badge-mismatch", rp.forceMalBadge(rule.force_verdict)));
+        }
+        nameWrap.append(titleDiv, subDiv);
+
+        const catText = l === "ar" ? (rule.category_ar || rule.category) : rule.category;
+
+        const wInput = dom("input", "weight-input");
+        wInput.type = "number";
+        wInput.min = "0";
+        wInput.max = "100";
+        wInput.step = "1";
+        wInput.value = String(rule.active_points);
+        wInput.dataset.ruleId = rule.rule_id;
+        wInput.setAttribute("aria-label", rp.weightAria(rule.rule_id));
+
+        const toggleLbl = dom("label", "toggle-label");
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = Boolean(rule.active_enabled);
+        chk.dataset.ruleEnable = rule.rule_id;
+        chk.setAttribute("aria-label", rp.enableAria(rule.rule_id));
+        const stateSpan = dom("span", "", chk.checked ? rp.enabledText : rp.disabledText);
+        chk.onchange = () => {
+          stateSpan.textContent = chk.checked ? rp.enabledText : rp.disabledText;
+        };
+        toggleLbl.append(chk, stateSpan);
+
+        const defNode = document.createDocumentFragment();
+        defNode.appendChild(codeLtr(`+${rule.default_points}`));
+        if (!rule.default_enabled) {
+          defNode.append(document.createTextNode(" "), dom("small", "", rp.defaultDisabled));
+        }
+
+        return [nameWrap, catText, defNode, wInput, toggleLbl];
+      });
+      tableWrap.appendChild(
+        buildTable([rp.colRule, rp.colCategory, rp.colDefault, rp.colActiveWeight, rp.colStatus], rows, [36, 15, 16, 16, 17])
+      );
+
+      const revRows = (Array.isArray(rd.revisions) ? rd.revisions : []).map(rev => [
+        codeLtr(`#${rev.revision_number}`),
+        codeLtr(rev.policy_id),
+        rp.actionKinds[rev.action_kind] || rev.action_kind,
+        codeLtr(rev.created_at)
+      ]);
+      revWrap.appendChild(
+        buildTable([rp.colRevNum, rp.colRevPolicy, rp.colRevAction, rp.colRevTime], revRows, [14, 24, 30, 32])
+      );
+    }
+
+    async function saveRulesRevision() {
+      const suspRaw = $("rules-thresh-susp").value.trim();
+      const malRaw = $("rules-thresh-mal").value.trim();
+      if (!/^\d+$/.test(suspRaw) || !/^\d+$/.test(malRaw)) {
+        setRulesFeedback("error", I18N.en.errors.invalid_rule_config, I18N.ar.errors.invalid_rule_config);
+        return;
+      }
+      const rulesPatch = {};
+      const weightInputs = document.querySelectorAll("#rules-table-wrap input[data-rule-id]");
+      for (const inp of weightInputs) {
+        const rid = inp.dataset.ruleId;
+        const valRaw = inp.value.trim();
+        if (!/^\d+$/.test(valRaw)) {
+          setRulesFeedback("error", I18N.en.errors.invalid_rule_config, I18N.ar.errors.invalid_rule_config);
+          return;
+        }
+        const chk = document.querySelector(`#rules-table-wrap input[data-rule-enable="${CSS.escape(rid)}"]`);
+        rulesPatch[rid] = {
+          points: Number.parseInt(valRaw, 10),
+          enabled: chk ? chk.checked : true
+        };
+      }
+
+      try {
+        const { resp, payload } = await mutationRequest("/rules", {
+          thresholds: {
+            suspicious: Number.parseInt(suspRaw, 10),
+            malicious: Number.parseInt(malRaw, 10),
+            max_score: 100
+          },
+          rules: rulesPatch
+        });
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.invalid_rule_config;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.invalid_rule_config;
+          setRulesFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.rulesData = payload;
+        setRulesFeedback(
+          "ok",
+          I18N.en.rulesPage.savedFeedback(payload.active_revision, payload.active_policy_id),
+          I18N.ar.rulesPage.savedFeedback(payload.active_revision, payload.active_policy_id)
+        );
+        renderRulesView();
+      } catch (_err) {
+        setRulesFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function resetRulesToDefaults() {
+      try {
+        const { resp, payload } = await mutationRequest("/rules/reset", { confirm: true });
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.server_error;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.server_error;
+          setRulesFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.rulesData = payload;
+        setRulesFeedback(
+          "ok",
+          I18N.en.rulesPage.resetFeedback(payload.active_revision, payload.active_policy_id),
+          I18N.ar.rulesPage.resetFeedback(payload.active_revision, payload.active_policy_id)
+        );
+        renderRulesView();
+      } catch (_err) {
+        setRulesFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    function setSettingsFeedback(kind, enText, arText) {
+      state.settingsFeedbackKind = kind;
+      state.settingsFeedbackText = enText ? { en: enText, ar: arText || enText } : null;
+      renderSettingsFeedback();
+    }
+
+    function renderSettingsFeedback() {
+      const l = currentLang();
+      const el = $("settings-feedback");
+      el.className = "status-msg no-print";
+      el.replaceChildren();
+      if (!state.settingsFeedbackText || !state.settingsFeedbackKind) return;
+      el.classList.add(state.settingsFeedbackKind === "error" ? "status-error" : "status-progress");
+      el.textContent = state.settingsFeedbackText[l] || state.settingsFeedbackText.en;
+    }
+
+    async function loadSettingsPage() {
+      const l = currentLang();
+      try {
+        const resp = await fetch(`/settings?lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.server_error;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.server_error;
+          setSettingsFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.settingsData = payload;
+        renderSettingsView();
+      } catch (_err) {
+        setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    function renderSettingsView() {
+      const l = currentLang();
+      const t = I18N[l];
+      const sp = t.settingsPage;
+      const sd = state.settingsData || {};
+      const st = sd.storage || {};
+
+      $("settings-title").textContent = sp.title;
+      $("settings-intro").textContent = sp.intro;
+      $("settings-prefs-heading").textContent = sp.prefsHeading;
+      $("settings-prefs-note").textContent = sp.prefsNote;
+      $("settings-lang-label").textContent = sp.langLabel;
+      $("settings-theme-label").textContent = sp.themeLabel;
+      $("settings-prefs-save-btn").textContent = sp.prefsSaveBtn;
+
+      $("settings-lang-select").value = l;
+      const thSel = $("settings-theme-select");
+      const activeTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      thSel.replaceChildren();
+      thSel.appendChild(new Option(sp.themeLight, "light", false, activeTheme === "light"));
+      thSel.appendChild(new Option(sp.themeDark, "dark", false, activeTheme === "dark"));
+
+      $("settings-storage-heading").textContent = sp.storageHeading;
+      const stWrap = $("settings-storage-wrap");
+      stWrap.replaceChildren();
+      const kv = dom("ul", "kv-list");
+      const addRow = (lbl, valNode) => {
+        const li = dom("li");
+        li.append(dom("strong", "", lbl), document.createTextNode(" "), valNode);
+        kv.appendChild(li);
+      };
+      addRow(sp.storageFileLabel, codeLtr(st.db_filename || "platform_cases.sqlite3"));
+      addRow(sp.storageCasesLabel, codeLtr(String(st.saved_cases_count ?? 0)));
+      addRow(sp.storageNotesLabel, codeLtr(String(st.notes_count ?? 0)));
+      addRow(sp.storageTagsLabel, codeLtr(String(st.tags_count ?? 0)));
+      addRow(sp.storageIocsLabel, codeLtr(String(st.distinct_iocs_count ?? 0)));
+      addRow(sp.storageCustomPolsLabel, codeLtr(String(st.custom_revisions_count ?? 0)));
+      stWrap.appendChild(kv);
+      stWrap.appendChild(dom("p", "", sp.storageRawNotice));
+
+      $("settings-retention-heading").textContent = sp.retentionHeading;
+      const retDoc = $("settings-retention-doc");
+      retDoc.replaceChildren();
+      retDoc.append(dom("strong", "", sp.retentionDocTitle), document.createTextNode(sp.retentionDocBody));
+      $("settings-retention-label").textContent = sp.retentionLabel;
+      $("settings-retention-days").value = String(sd.retention_days ?? 0);
+      $("settings-retention-save-btn").textContent = sp.retentionSaveBtn;
+      $("settings-retention-preview-btn").textContent = sp.retentionPreviewBtn;
+
+      const retConfirm = $("settings-retention-confirm-box");
+      retConfirm.hidden = !state.showRetentionConfirm || !state.retentionPreviewData;
+      if (!retConfirm.hidden && state.retentionPreviewData) {
+        const pv = state.retentionPreviewData;
+        $("settings-retention-confirm-heading").textContent = sp.retentionConfirmHeading;
+        const rList = $("settings-retention-confirm-list");
+        rList.replaceChildren();
+        [
+          sp.retentionItemField,
+          sp.retentionItemCutoff(pv.retention_days, pv.cutoff_utc),
+          sp.retentionItemRemove(pv.cases_to_remove, pv.notes_to_remove, pv.tags_to_remove),
+          sp.retentionItemKeep(pv.cases_to_keep)
+        ].forEach(line => rList.appendChild(dom("li", "", line)));
+        $("settings-retention-confirm-btn").textContent = sp.retentionConfirmBtn;
+        $("settings-retention-cancel-btn").textContent = sp.retentionCancelBtn;
+      }
+
+      $("settings-delete-heading").textContent = sp.deleteHeading;
+      $("settings-delete-desc").textContent = sp.deleteDesc;
+      $("settings-delete-open-btn").textContent = sp.deleteOpenBtn;
+
+      const delConfirm = $("settings-delete-confirm-box");
+      delConfirm.hidden = !state.showDeleteConfirm;
+      if (!delConfirm.hidden) {
+        $("settings-delete-confirm-heading").textContent = sp.deleteConfirmHeading;
+        $("settings-delete-remove-title").textContent = sp.deleteRemoveTitle;
+        const rmUl = $("settings-delete-remove-list");
+        rmUl.replaceChildren(
+          dom("li", "", sp.deleteRemoveCases(st.saved_cases_count ?? 0, st.notes_count ?? 0, st.tags_count ?? 0, st.distinct_iocs_count ?? 0))
+        );
+        $("settings-delete-keep-title").textContent = sp.deleteKeepTitle;
+        const kpUl = $("settings-delete-keep-list");
+        kpUl.replaceChildren(
+          dom("li", "", sp.deleteKeepPrefs),
+          dom("li", "", sp.deleteKeepPolicies(st.custom_revisions_count ?? 0))
+        );
+        $("settings-delete-reset-rules-label").textContent = sp.deleteResetRulesLabel;
+        $("settings-delete-confirm-label").textContent = sp.deleteConfirmLabel;
+        $("settings-delete-confirm-input").placeholder = sp.deleteConfirmPlaceholder;
+        $("settings-delete-confirm-btn").textContent = sp.deleteConfirmBtn;
+        $("settings-delete-cancel-btn").textContent = sp.deleteCancelBtn;
+      }
+
+      renderSettingsFeedback();
+    }
+
+    async function persistWorkspacePreferences(patchObj, showFeedback = false) {
+      try {
+        const { resp, payload } = await mutationRequest("/settings", patchObj);
+        if (!resp.ok || !payload || !payload.ok) {
+          if (showFeedback) {
+            const code = (payload && payload.error_code) || "invalid_settings";
+            const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors[code] || I18N.en.errors.server_error;
+            const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors[code] || I18N.ar.errors.server_error;
+            setSettingsFeedback("error", msgEn, msgAr);
+          }
+          return false;
+        }
+        state.settingsData = payload;
+        if (showFeedback) {
+          setSettingsFeedback("ok", I18N.en.settingsPage.prefsSavedFeedback, I18N.ar.settingsPage.prefsSavedFeedback);
+        }
+        renderSettingsView();
+        return true;
+      } catch (_err) {
+        if (showFeedback) {
+          setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+        }
+        return false;
+      }
+    }
+
+    async function saveRetentionWindowOnly() {
+      const rawDays = $("settings-retention-days").value.trim();
+      if (!/^\d+$/.test(rawDays)) {
+        setSettingsFeedback("error", I18N.en.errors.invalid_retention, I18N.ar.errors.invalid_retention);
+        return;
+      }
+      const daysInt = Number.parseInt(rawDays, 10);
+      try {
+        const { resp, payload } = await mutationRequest("/settings", { retention_days: daysInt });
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.invalid_retention;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.invalid_retention;
+          setSettingsFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.settingsData = payload;
+        setSettingsFeedback(
+          "ok",
+          I18N.en.settingsPage.retentionSavedFeedback(payload.retention_days),
+          I18N.ar.settingsPage.retentionSavedFeedback(payload.retention_days)
+        );
+        renderSettingsView();
+      } catch (_err) {
+        setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function previewRetentionPruning() {
+      const l = currentLang();
+      const rawDays = $("settings-retention-days").value.trim();
+      if (!/^\d+$/.test(rawDays) || Number.parseInt(rawDays, 10) < 1) {
+        setSettingsFeedback("error", I18N.en.errors.invalid_retention, I18N.ar.errors.invalid_retention);
+        return;
+      }
+      const daysInt = Number.parseInt(rawDays, 10);
+      try {
+        const resp = await fetch(`/settings/retention-preview?days=${encodeURIComponent(String(daysInt))}&lang=${encodeURIComponent(l)}`, {
+          headers: { "Accept": "application/json" }
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.invalid_retention;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.invalid_retention;
+          setSettingsFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.retentionPreviewData = payload;
+        state.showRetentionConfirm = true;
+        setSettingsFeedback(null, null, null);
+        renderSettingsView();
+      } catch (_err) {
+        setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function confirmRetentionPruning() {
+      const daysInt = state.retentionPreviewData ? state.retentionPreviewData.retention_days : Number.parseInt($("settings-retention-days").value.trim(), 10);
+      if (!Number.isInteger(daysInt) || daysInt < 1) {
+        setSettingsFeedback("error", I18N.en.errors.invalid_retention, I18N.ar.errors.invalid_retention);
+        return;
+      }
+      try {
+        const { resp, payload } = await mutationRequest("/settings/retention", { retention_days: daysInt });
+        if (!resp.ok || !payload || !payload.ok) {
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors.invalid_retention;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors.invalid_retention;
+          setSettingsFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.showRetentionConfirm = false;
+        state.retentionPreviewData = null;
+        if (payload.settings) state.settingsData = payload.settings;
+        setSettingsFeedback(
+          "ok",
+          I18N.en.settingsPage.retentionAppliedFeedback(payload.removed_cases, payload.cutoff_utc, payload.surviving_cases),
+          I18N.ar.settingsPage.retentionAppliedFeedback(payload.removed_cases, payload.cutoff_utc, payload.surviving_cases)
+        );
+        renderSettingsView();
+      } catch (_err) {
+        setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
+    async function confirmPermanentDelete() {
+      const confirmVal = $("settings-delete-confirm-input").value.trim();
+      const resetRules = $("settings-delete-reset-rules").checked;
+      if (confirmVal !== "DELETE") {
+        setSettingsFeedback("error", I18N.en.errors.delete_confirmation_required, I18N.ar.errors.delete_confirmation_required);
+        return;
+      }
+      try {
+        const { resp, payload } = await mutationRequest("/settings/delete", {
+          confirm: confirmVal,
+          reset_rules: resetRules
+        });
+        if (!resp.ok || !payload || !payload.ok) {
+          const code = (payload && payload.error_code) || "delete_confirmation_required";
+          const msgEn = (payload && payload.message && payload.message.en) || I18N.en.errors[code] || I18N.en.errors.server_error;
+          const msgAr = (payload && payload.message && payload.message.ar) || I18N.ar.errors[code] || I18N.ar.errors.server_error;
+          setSettingsFeedback("error", msgEn, msgAr);
+          return;
+        }
+        state.showDeleteConfirm = false;
+        $("settings-delete-confirm-input").value = "";
+        $("settings-delete-reset-rules").checked = false;
+        state.openedSavedCase = null;
+        state.loadedHashCaseId = null;
+        if (state.activeMode === "saved_case") {
+          state.activeMode = "session";
+        }
+        state.sessionItems.forEach(item => {
+          item.savedCase = null;
+        });
+        state.dashboardData = null;
+        state.casesListing = { total_saved: 0, matched_count: 0, available_tags: [], cases: [] };
+        state.iocsListing = { total_distinct_iocs: 0, matched_count: 0, items: [] };
+        state.reportsCases = [];
+        state.reportsSelectedCaseId = "";
+        state.reportsSelectedDetail = null;
+        if (payload.settings) state.settingsData = payload.settings;
+        setSettingsFeedback(
+          "ok",
+          I18N.en.settingsPage.deleteSuccessFeedback(payload.deleted_cases, payload.deleted_notes, payload.deleted_tags),
+          I18N.ar.settingsPage.deleteSuccessFeedback(payload.deleted_cases, payload.deleted_notes, payload.deleted_tags)
+        );
+        renderSettingsView();
+      } catch (_err) {
+        setSettingsFeedback("error", I18N.en.errors.server_error, I18N.ar.errors.server_error);
+      }
+    }
+
     function renderBatchPanel() {
       const l = currentLang();
       const t = I18N[l];
@@ -2871,6 +3707,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       if (h === "#cases") return "cases";
       if (h === "#iocs") return "iocs";
       if (h === "#reports") return "reports";
+      if (h === "#rules") return "rules";
+      if (h === "#settings") return "settings";
       if (h === "#result" || h.startsWith("#case/")) return "result";
       return "analysis";
     }
@@ -2880,6 +3718,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       if (route === "cases") return "cases-title";
       if (route === "iocs") return "iocs-title";
       if (route === "reports") return "reports-title";
+      if (route === "rules") return "rules-title";
+      if (route === "settings") return "settings-title";
       if (route === "result") return "result-title";
       return "title";
     }
@@ -2889,6 +3729,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       if (route === "cases") return "cases-link";
       if (route === "iocs") return "iocs-link";
       if (route === "reports") return "reports-link";
+      if (route === "rules") return "rules-link";
+      if (route === "settings") return "settings-link";
       if (route === "result") return "result-link";
       return "analysis-link";
     }
@@ -2912,8 +3754,10 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       $("cases-view").hidden = route !== "cases";
       $("iocs-view").hidden = route !== "iocs";
       $("reports-view").hidden = route !== "reports";
+      $("rules-view").hidden = route !== "rules";
+      $("settings-view").hidden = route !== "settings";
 
-      ["dashboard-link", "analysis-link", "result-link", "cases-link", "iocs-link", "reports-link"].forEach(linkId => {
+      ["dashboard-link", "analysis-link", "result-link", "cases-link", "iocs-link", "reports-link", "rules-link", "settings-link"].forEach(linkId => {
         $(linkId).removeAttribute("aria-current");
       });
       $(routeNavLinkId(route)).setAttribute("aria-current", "page");
@@ -2926,6 +3770,10 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         loadIocsInventory();
       } else if (route === "reports") {
         loadReportsPage();
+      } else if (route === "rules") {
+        loadRulesPage();
+      } else if (route === "settings") {
+        loadSettingsPage();
       } else {
         renderBatchPanel();
         if (route === "result") {
@@ -3011,6 +3859,8 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
       renderCasesView();
       renderIocsView();
       renderReportsView();
+      renderRulesView();
+      renderSettingsView();
     }
 
     async function analyzeSingleItem(item) {
@@ -3252,8 +4102,12 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
 
     $("theme").onclick = () => {
       const dark = document.documentElement.dataset.theme !== "dark";
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      const nextTheme = dark ? "dark" : "light";
+      document.documentElement.dataset.theme = nextTheme;
       $("theme").setAttribute("aria-pressed", String(dark));
+      if (state.settingsData) state.settingsData.theme = nextTheme;
+      renderSettingsView();
+      persistWorkspacePreferences({ theme: nextTheme }, false);
     };
     $("menu").onclick = () => {
       const expanded = document.querySelector("aside").classList.toggle("expanded");
@@ -3261,7 +4115,10 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
     };
 
     $("analyze").onclick = () => runUploadedFiles();
-    $("lang").onchange = () => applyLanguage();
+    $("lang").onchange = () => {
+      applyLanguage();
+      persistWorkspacePreferences({ language: currentLang() }, false);
+    };
     $("download").onclick = () => window.print();
     $("save-case").onclick = () => saveCurrentAnalysisToCase();
     $("case-status-save").onclick = () => submitCaseStatusUpdate();
@@ -3327,6 +4184,59 @@ button.tag-remove-btn{min-height:26px;padding:1px 7px;border-radius:999px;font-s
         openSavedCaseById(state.reportsSelectedCaseId, true);
       }
     };
+
+    $("rules-save-btn").onclick = () => saveRulesRevision();
+    $("rules-reset-btn").onclick = () => resetRulesToDefaults();
+
+    $("settings-prefs-save-btn").onclick = () => {
+      const nextLang = $("settings-lang-select").value === "ar" ? "ar" : "en";
+      const nextTheme = $("settings-theme-select").value === "dark" ? "dark" : "light";
+      $("lang").value = nextLang;
+      document.documentElement.dataset.theme = nextTheme;
+      $("theme").setAttribute("aria-pressed", String(nextTheme === "dark"));
+      if (state.settingsData) {
+        state.settingsData.language = nextLang;
+        state.settingsData.theme = nextTheme;
+      }
+      applyLanguage();
+      persistWorkspacePreferences({ language: nextLang, theme: nextTheme }, true);
+    };
+    $("settings-retention-save-btn").onclick = () => saveRetentionWindowOnly();
+    $("settings-retention-preview-btn").onclick = () => previewRetentionPruning();
+    $("settings-retention-confirm-btn").onclick = () => confirmRetentionPruning();
+    $("settings-retention-cancel-btn").onclick = () => {
+      state.showRetentionConfirm = false;
+      state.retentionPreviewData = null;
+      renderSettingsView();
+    };
+    $("settings-delete-open-btn").onclick = () => {
+      state.showDeleteConfirm = true;
+      $("settings-delete-confirm-input").value = "";
+      setSettingsFeedback(null, null, null);
+      renderSettingsView();
+      $("settings-delete-confirm-input").focus();
+    };
+    $("settings-delete-confirm-btn").onclick = () => confirmPermanentDelete();
+    $("settings-delete-cancel-btn").onclick = () => {
+      state.showDeleteConfirm = false;
+      $("settings-delete-confirm-input").value = "";
+      $("settings-delete-reset-rules").checked = false;
+      setSettingsFeedback(null, null, null);
+      renderSettingsView();
+    };
+
+    if (INITIAL_SETTINGS && INITIAL_SETTINGS.language === "ar") {
+      $("lang").value = "ar";
+    } else {
+      $("lang").value = "en";
+    }
+    if (INITIAL_SETTINGS && INITIAL_SETTINGS.theme === "dark") {
+      document.documentElement.dataset.theme = "dark";
+      $("theme").setAttribute("aria-pressed", "true");
+    } else {
+      document.documentElement.dataset.theme = "light";
+      $("theme").setAttribute("aria-pressed", "false");
+    }
 
     applyLanguage();
     syncView();

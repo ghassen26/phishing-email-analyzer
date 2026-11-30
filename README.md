@@ -33,8 +33,8 @@ Manual phishing email triage is repetitive and error-prone:
    - Attaches prominent qualifiers next to the verdict whenever enrichment is skipped/incomplete or MIME content was truncated.
 5. **Injection-Resistant Markdown Triage Reports (`report.py`)**
    - Escapes untrusted email fields against Markdown, HTML (`<script>`, `<img>`, `<svg>`), image-beacon, and table-pipe injection, while defanging IOCs across headers, tables, rule evidence, and error details.
-6. **Bilingual Offline Web Workbench (`platform_local.py` + `platform.html`, `pdf_parser.py`)**
-   - Runs locally on `http://127.0.0.1:8765` with zero external network calls, `.eml` and `.pdf` upload support, one-click synthetic sample triage, lossless **English / Arabic (RTL)** switching, authentication provenance warnings, and **A4 report-only Print / Save as PDF**.
+6. **Bilingual Offline Web Workbench (`platform_local.py` + `platform.html`, `pdf_parser.py`, `case_store.py`)**
+   - Binds strictly to `http://127.0.0.1:8765` with zero external requests, multi-file `.eml`/`.pdf` batch upload (up to `25 MiB` per file), one-click synthetic samples, **English / Arabic (RTL)** and **Light / Dark** themes persisted across restarts, local SQLite case management, Dashboard analytics, searchable inert **IOCs** inventory with formula-safe CSV/JSON exports, saved **Reports** (JSON & A4 PDF), versioned **Rules**, and UTC **Settings / Retention**.
 
 ---
 
@@ -130,12 +130,11 @@ While pacing requests for the VirusTotal free tier (`4 req/min`), live wait prog
 - `--max-lookups <N>`: Cap live VirusTotal lookups for this email.
 - `--max-size-mb <FLOAT>`: Maximum accepted `.eml` size in MiB (default: `25.0`).
 
-### Local Web Workbench (English / Arabic + A4 PDF)
+### Offline Local Web Platform (`127.0.0.1:8765`)
 
-Start the offline web interface on `http://127.0.0.1:8765`:
+Start the offline web platform on Windows (PowerShell):
 
 ```powershell
-# Windows
 .\.venv\Scripts\python.exe .\platform_local.py
 ```
 
@@ -144,16 +143,37 @@ Start the offline web interface on `http://127.0.0.1:8765`:
 ./.venv/bin/python platform_local.py
 ```
 
-Open `http://127.0.0.1:8765` in your browser to upload `.eml` files or try the bundled synthetic samples, toggle between **English** and **Arabic (RTL)** while preserving the analyzed report, and export an **A4 PDF** via **Print / Save as PDF**.
+Open **`http://127.0.0.1:8765`** in your browser. The web server binds strictly to `127.0.0.1` (refusing non-loopback hosts), requires matching `Origin` + `X-CSRF-Token` on all mutations, makes zero external requests, and never exposes the CLI's live VirusTotal lookups.
+
+#### Storage Location & Database Contents
+- **SQLite path**: `.cache\platform_cases.sqlite3` on Windows (`.cache/platform_cases.sqlite3` on POSIX), created automatically on first run with numbered transactional migrations.
+- **Stored data**: Server-generated case IDs (`CASE-YYYYMMDD-XXXXXXXX`), structured evidence JSON, scoring-policy snapshots (`POL-...`), analyst notes, tags, defanged IOC index entries (`url`, `domain`, `ip`, `sha256`), numbered scoring policy revisions, and workspace preferences (`language`, `theme`, `retention_days`).
+- **Never stored**: Raw uploaded `.eml`/`.pdf` bytes and raw attachment payloads remain strictly transient in memory during analysis and are never persisted to SQLite.
+
+#### Versioned Scoring Rules (`#rules`)
+- Each rule shows its baseline default from `config/scoring_rules.toml` alongside its active weight (`0–100`), enabled/disabled toggle, and Suspicious/Malicious thresholds (`0 < suspicious < malicious <= 100`).
+- **Saving changes** writes a new numbered revision (`policy_revisions`) with a deterministic policy ID (`POL-...`).
+- **Immutability for existing and in-flight cases**: Edited rules apply strictly to **new analyses** run afterward. Any previously saved case—or an analysis started before a rule edit and saved afterward—retains its original score, verdict, triggered-rule breakdown, and policy snapshot across server restarts.
+- **Reset to Defaults** records a new `reset_defaults` revision restoring repository defaults while preserving audit history and prior saved cases.
+
+#### Retention Cutoff & Confirmed Deletion (`#settings`)
+- **Language & Theme persistence**: Choosing English/Arabic (`en`/`ar`) or Light/Dark mode (in the header or **Settings**) saves preferences to SQLite so they persist across browser reloads and server restarts.
+- **UTC Retention Cutoff**: Retention evaluates each saved case's `created_at` UTC timestamp (when the case was saved to SQLite). Running retention for `N` days (`1–3650`, or `0` to disable pruning) removes cases with `created_at < (current UTC time - N days)` together with their tags, notes, and IOC index rows. Cases with `created_at >= cutoff_utc`, UI preferences, and scoring policy revisions are preserved. Always preview the computed UTC cutoff and affected counts before confirming; clicking **Cancel** sends no mutation request.
+- **Confirmed Delete-All**: Opening deletion confirmation lists exact counts of records to be removed (saved cases, analyst notes, tags, and distinct IOC links) vs. configuration that remains preserved (language, theme, retention window, and policy revisions unless the optional rule-reset checkbox is checked). Deletion executes only when literal `DELETE` is entered and confirmed; **Cancel** sends zero mutation requests.
+
+#### Exporting Reports & Indicators (PDF, JSON, CSV)
+- **A4 PDF Report (EN or AR)**: Open any result in **Result** (`#result`) or any saved case in **Reports** (`#reports`) and click **Print / Save as PDF** (using **Save as PDF** in the browser print dialog). Only the structured report renders on A4 paper (navigation and toolbars are hidden via `@media print`), reflecting the saved score, evidence, analysis timestamp, and policy snapshot even after restarting the server without the original upload.
+- **Structured Case JSON**: Click **Export Structured JSON** in **Reports** (or `GET /cases/<case_id>/export?format=json`) to download a self-contained JSON snapshot (`CASE-..._report.json`) containing metadata, tags, notes, `policy_snapshot`, and `evidence`.
+- **Filtered IOC CSV / JSON**: In **IOCs** (`#iocs`), search or filter by indicator type (`url`, `domain`, `ip`, `sha256`), then click **Export Filtered CSV** or **Export Filtered JSON**. All indicator values remain defanged (`hxxps://`, `[.]`, `[:]`, `[@]`), counted at most once per case, and CSV cells neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, `|`, leading ASCII/Unicode whitespace/BOM, and control characters).
 
 ### Running the Test Suite
 
 ```powershell
-.\.venv\Scripts\pytest.exe
+.\.venv\Scripts\python.exe -m pytest --tb=short
 ```
 
 ```bash
-./.venv/bin/pytest
+./.venv/bin/pytest --tb=short
 ```
 
 ---
